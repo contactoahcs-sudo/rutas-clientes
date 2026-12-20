@@ -63,6 +63,7 @@ class MainActivity : AppCompatActivity() {
                 R.id.restaurar -> abrirRespaldo.launch(arrayOf("application/json", "text/*", "*/*"))
                 R.id.actualizar -> buscarActualizacion(true)
                 R.id.etiquetas -> Etiquetas.administrar(this)
+                R.id.importarMaps -> pedirLinkMaps(null)
             }
             true
         }
@@ -80,6 +81,13 @@ class MainActivity : AppCompatActivity() {
     @Suppress("DEPRECATION")
     private fun manejarArchivoRecibido(intentRecibido: Intent?) {
         val i = intentRecibido ?: return
+        // Link compartido desde Google Maps (Compartir lista → Mis Rutas)
+        if (i.action == Intent.ACTION_SEND && i.getParcelableExtra<Uri>(Intent.EXTRA_STREAM) == null) {
+            val link = GoogleMapsImport.buscarLink(i.getStringExtra(Intent.EXTRA_TEXT))
+            i.action = null
+            if (link != null) importarDeMaps(link) else Toast.makeText(this, "Eso no es un link de Google Maps", Toast.LENGTH_LONG).show()
+            return
+        }
         val uri: Uri = when (i.action) {
             Intent.ACTION_VIEW -> i.data
             Intent.ACTION_SEND -> i.getParcelableExtra(Intent.EXTRA_STREAM)
@@ -176,6 +184,64 @@ class MainActivity : AppCompatActivity() {
                 .setNegativeButton("Cancelar", null).show()
         }
         d.show()
+    }
+
+    // ---- importar desde un link de Google Maps (lista guardada o ruta con paradas) ----
+    private fun pedirLinkMaps(inicial: String?) {
+        val clip = runCatching {
+            (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).primaryClip
+                ?.getItemAt(0)?.coerceToText(this)?.toString()
+        }.getOrNull()
+        val campo = EditText(this).apply {
+            hint = "https://maps.app.goo.gl/…"
+            setText(inicial ?: GoogleMapsImport.buscarLink(clip) ?: "")
+        }
+        val marco = android.widget.FrameLayout(this).apply {
+            val m = (20 * resources.displayMetrics.density).toInt()
+            setPadding(m, m / 2, m, 0); addView(campo)
+        }
+        AlertDialog.Builder(this).setTitle("Importar de Google Maps")
+            .setMessage("Pega el link de la lista guardada (en Google Maps: Guardado → la lista → Compartir → Copiar link). " +
+                "Los puntos quedan exactamente donde están en Google Maps.")
+            .setView(marco)
+            .setPositiveButton("Importar") { _, _ ->
+                val link = GoogleMapsImport.buscarLink(campo.text.toString()) ?: campo.text.toString().trim()
+                if (link.isBlank()) return@setPositiveButton
+                importarDeMaps(link)
+            }
+            .setNegativeButton("Cancelar", null).show()
+    }
+
+    private fun importarDeMaps(link: String) {
+        Toast.makeText(this, "Leyendo la lista de Google Maps…", Toast.LENGTH_SHORT).show()
+        lifecycleScope.launch {
+            val res = withContext(Dispatchers.IO) { runCatching { GoogleMapsImport.importar(link) } }
+            res.onSuccess { guardarImportada(it) }
+                .onFailure {
+                    AlertDialog.Builder(this@MainActivity).setTitle("No se pudo importar")
+                        .setMessage((it.message ?: "Sin conexión") + "\n\nRevisa tu internet y que el link sea de una lista compartida.")
+                        .setPositiveButton("Aceptar", null).show()
+                }
+        }
+    }
+
+    private fun guardarImportada(r: GoogleMapsImport.Resultado) {
+        val v = layoutInflater.inflate(R.layout.dialog_ruta, null)
+        val nombre = v.findViewById<EditText>(R.id.nombre)
+        val dia = v.findViewById<Spinner>(R.id.dia)
+        dia.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, Ruta.DIAS)
+        nombre.setText(r.nombre)
+        dia.setSelection(Ruta.DIAS.indexOfFirst { d -> r.nombre.contains(d, ignoreCase = true) && d != "Sin día" }.takeIf { it > 0 } ?: 0)
+        AlertDialog.Builder(this).setTitle("${r.paradas.size} lugares encontrados")
+            .setView(v)
+            .setPositiveButton("Guardar ruta") { _, _ ->
+                val nueva = Ruta(nombre = nombre.text.toString().trim().ifBlank { r.nombre }, dia = dia.selectedItemPosition,
+                    paradas = r.paradas.toMutableList())
+                Almacen.rutas(this).add(nueva); Almacen.guardar(this); refrescar()
+                Toast.makeText(this, "Ruta guardada con ${r.paradas.size} clientes en el mismo orden de la lista", Toast.LENGTH_LONG).show()
+                startActivity(Intent(this, RutaActivity::class.java).putExtra("id", nueva.id))
+            }
+            .setNegativeButton("Cancelar", null).show()
     }
 
     // ---- actualización de la app (mismo sistema que Wifi Manager) ----
