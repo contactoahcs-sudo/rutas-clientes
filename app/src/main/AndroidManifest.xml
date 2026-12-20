@@ -51,6 +51,12 @@
                 <data android:mimeType="application/json" />
                 <data android:mimeType="application/octet-stream" />
             </intent-filter>
+            <!-- Link compartido desde Google Maps (Compartir lista → Mis Rutas) -->
+            <intent-filter android:label="Importar en Mis Rutas">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
         </activity>
 
         <activity
