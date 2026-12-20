@@ -101,13 +101,17 @@ class RutaActivity : AppCompatActivity() {
         b.toolbar.setNavigationOnClickListener { finish() }
         b.toolbar.inflateMenu(R.menu.ruta)
         b.toolbar.setOnMenuItemClickListener { menu(it.itemId); true }
-        if (r.id == Almacen.PROSPECTOS) listOf(R.id.finalizar, R.id.nuevoDia, R.id.historialRuta).forEach { b.toolbar.menu.findItem(it)?.isVisible = false }
+        if (r.id == Almacen.PROSPECTOS) {
+            listOf(R.id.nuevoDia, R.id.historialRuta).forEach { b.toolbar.menu.findItem(it)?.isVisible = false }
+            b.cerrarRuta.visibility = View.GONE
+        }
+        b.cerrarRuta.setOnClickListener { it.vibrar(); cerrarRuta() }
         titulo()
         // Semana nueva: si las marcas son de otro día, se guardan en el historial y la ruta queda en blanco.
         val reinicio = Almacen.reiniciarSiOtroDia(this, ruta)
         if (reinicio != null) b.root.postDelayed({
             Snackbar.make(b.root, "↺ Visitas reiniciadas para hoy · La vez pasada (${Visitas.fecha(reinicio.fecha)}): ✓ ${reinicio.visitados}  ✕ ${reinicio.noVisitados}", Snackbar.LENGTH_LONG)
-                .setAction("Ver semanas") { historialRuta() }.show()
+                .setAction("Ver reportes") { historialRuta() }.show()
         }, 600)
 
         b.lista.layoutManager = LinearLayoutManager(this)
@@ -127,13 +131,14 @@ class RutaActivity : AppCompatActivity() {
         b.siguiente.setOnClickListener {
             val sig = ruta.paradas.firstOrNull { it.estado == Estado.PENDIENTE }
             if (sig == null) {
-                if (ruta.visitadas + ruta.noVisitadas > 0) rutaTerminada()
+                if (ruta.visitadas + ruta.noVisitadas > 0) cerrarRuta(terminada = true)
                 else Toast.makeText(this, "Agrega clientes con «Guardar aquí» o «Tocar mapa»", Toast.LENGTH_SHORT).show()
             } else navegar(sig)
         }
 
         (supportFragmentManager.findFragmentById(R.id.mapa) as SupportMapFragment).getMapAsync { m ->
             mapa = m
+            m.setMapColorScheme(com.google.android.gms.maps.model.MapColorScheme.LIGHT)
             m.uiSettings.isZoomControlsEnabled = true
             m.uiSettings.isMapToolbarEnabled = false
             m.setOnMapLongClickListener { p -> nuevaParadaEn(p) }
@@ -205,7 +210,7 @@ class RutaActivity : AppCompatActivity() {
             b.avance.setProgressCompat(ruta.visitadas + ruta.noVisitadas, true)
         }
         val terminada = !esProspectos && total > 0 && ruta.pendientes == 0
-        b.siguiente.text = if (terminada) "Finalizar ruta" else "Ir a la siguiente"
+        b.siguiente.text = if (terminada) "Cerrar ruta" else "Ir a la siguiente"
         b.siguiente.setIconResource(if (terminada) R.drawable.ic_bandera else R.drawable.ic_navegar)
         b.siguiente.backgroundTintList = android.content.res.ColorStateList.valueOf(
             ContextCompat.getColor(this, if (terminada) R.color.verde else R.color.texto))
@@ -307,8 +312,18 @@ class RutaActivity : AppCompatActivity() {
             h.v.estadoTexto.visibility = if (marcada) View.VISIBLE else View.GONE
             if (marcada) {
                 val hora = java.text.SimpleDateFormat("HH:mm", Locale.US).format(java.util.Date(p.marcadaEn))
-                h.v.estadoTexto.text = if (p.estado == Estado.VISITADA) "✓ Visitado · $hora" else "✕ Sin visita · $hora"
-                h.v.estadoTexto.setTextColor(if (p.estado == Estado.VISITADA) Color.parseColor("#1E9E4A") else Color.parseColor("#C62828"))
+                val v = p.historial.lastOrNull { Almacen.mismoDia(it.fecha, p.marcadaEn) }
+                h.v.estadoTexto.text = when {
+                    p.estado == Estado.NO_VISITADA -> "✕ " + (v?.motivo?.ifBlank { null } ?: "No visitado") + " · $hora"
+                    v?.compro == "SI" -> "🛒 Compró · $hora"
+                    v?.compro == "NO" -> "✓ Visitado, no compró" + (v.motivo.takeIf { it.isNotBlank() }?.let { " ($it)" } ?: "") + " · $hora"
+                    else -> "✓ Visitado · $hora"
+                }
+                h.v.estadoTexto.setTextColor(when {
+                    p.estado == Estado.NO_VISITADA -> Color.parseColor("#C62828")
+                    v?.compro == "NO" -> Color.parseColor("#C77700")
+                    else -> Color.parseColor("#1E9E4A")
+                })
             }
             // Botón ✓ / ✕ relleno cuando está marcado
             fun boton(v: android.widget.ImageView, activo: Boolean, c: Int) {
@@ -317,7 +332,13 @@ class RutaActivity : AppCompatActivity() {
             }
             boton(h.v.si, !esProspectos && p.estado == Estado.VISITADA, color(Estado.VISITADA))
             boton(h.v.no, p.estado == Estado.NO_VISITADA, color(Estado.NO_VISITADA))
-            if (p.id == recienMarcado) { recienMarcado = null; h.v.numero.pop(); h.v.palomita.pop() }
+            if (p.id == recienMarcado) {
+                recienMarcado = null; h.v.numero.pop(); h.v.palomita.pop()
+                h.v.palomita.rotation = -120f; h.v.palomita.animate().rotation(0f).setDuration(450).start()
+                h.v.tarjeta.scaleX = 0.94f; h.v.tarjeta.scaleY = 0.94f
+                h.v.tarjeta.animate().scaleX(1f).scaleY(1f).setDuration(500).setInterpolator(android.view.animation.OvershootInterpolator(2.5f)).start()
+                (if (p.estado == Estado.VISITADA) h.v.si else h.v.no).pop()
+            }
             Etiquetas.pintarEn(this@RutaActivity, h.v.etiquetas, p)
             val mini = Fotos.cargar(this@RutaActivity, p.id, 120)
             h.v.foto.setImageBitmap(mini)
@@ -400,16 +421,7 @@ class RutaActivity : AppCompatActivity() {
             Visitas.dialogo(this, p) { v -> v?.let { p.historial.add(it) }; aplicarMarca(p, e) }
             return
         }
-        p.historial.add(Visita(resultado = "NO_VISITADA"))
-        aplicarMarca(p, e)
-        Snackbar.make(b.root, "✕ ${p.nombre} sin visita", Snackbar.LENGTH_LONG).setAction("Agregar motivo") {
-            val et = EditText(this).apply { hint = "Cerrado, no estaba el encargado…"; setPadding(48, 32, 48, 32) }
-            MaterialAlertDialogBuilder(this).setTitle("Motivo").setView(et).setPositiveButton("Guardar") { _, _ ->
-                val i = p.historial.size - 1
-                if (i >= 0) p.historial[i] = p.historial[i].copy(comentario = et.text.toString().trim())
-                Almacen.guardar(this); pintar()
-            }.setNegativeButton("Cancelar", null).show()
-        }.show()
+        Visitas.motivoNoVisita(this, p) { v -> p.historial.add(v); aplicarMarca(p, e) }
     }
 
     private var recienMarcado: String? = null
@@ -418,6 +430,7 @@ class RutaActivity : AppCompatActivity() {
         p.estado = e; p.marcadaEn = System.currentTimeMillis()
         recienMarcado = p.id
         Almacen.guardar(this); pintar()
+        if (ruta.pendientes != 0) celebrar(e == Estado.VISITADA)
         if (ruta.pendientes == 0 && ruta.paradas.isNotEmpty()) { b.root.postDelayed({ rutaTerminada() }, 450); return }
         // Deja a la vista el siguiente pendiente (los números no se mueven)
         val sig = ruta.paradas.indexOfFirst { it.estado == Estado.PENDIENTE }
@@ -426,36 +439,120 @@ class RutaActivity : AppCompatActivity() {
         }
     }
 
-    /** Todos marcados: ofrece finalizar (guarda el resumen y deja la ruta en blanco para la próxima semana). */
+    /** Todos marcados: ofrece cerrar la ruta. */
     private fun rutaTerminada() {
         if (isFinishing) return
-        MaterialAlertDialogBuilder(this).setTitle("🏁 ¡Ruta terminada!")
-            .setMessage("✓ ${ruta.visitadas} visitados   ✕ ${ruta.noVisitadas} sin visita\n\n" +
-                "¿Finalizar? Se guarda el resumen de hoy y las marcas se reinician para la próxima " +
-                (if (ruta.dia > 0) Ruta.DIAS[ruta.dia].lowercase(Locale("es", "MX")) else "vez") + ".\n\n" +
-                "Si lo dejas para después, se reinicia solo la próxima vez que abras la ruta otro día.")
-            .setPositiveButton("Finalizar y reiniciar") { _, _ -> finalizarRuta() }
-            .setNegativeButton("Dejar en verde hoy", null).show()
+        celebrar(true, grande = true)
+        b.root.postDelayed({ cerrarRuta(terminada = true) }, 900)
     }
 
-    private fun finalizarRuta() {
-        val r = Almacen.finalizar(this, ruta)
-        primerEncuadre = false; pintar()
-        b.lista.scheduleLayoutAnimation(); b.lista.scrollToPosition(0)
-        Snackbar.make(b.root, "🏁 Ruta finalizada" + (r?.let { " · ✓ ${it.visitados}  ✕ ${it.noVisitados}. Lista para la próxima semana." } ?: ""), Snackbar.LENGTH_LONG)
-            .setAction("Ver semanas") { historialRuta() }.show()
+    /**
+     * Cerrar ruta: guarda el reporte de hoy (quién compró, quién no, motivos, cambios)
+     * y deja la ruta limpia para volver a usarla otro día o la próxima semana.
+     */
+    private fun cerrarRuta(terminada: Boolean = false) {
+        if (isFinishing || esProspectos) return
+        if (ruta.visitadas + ruta.noVisitadas == 0) {
+            Toast.makeText(this, "Aún no has marcado visitas en esta ruta", Toast.LENGTH_SHORT).show(); return
+        }
+        val rep = Almacen.reporteDe(ruta, System.currentTimeMillis())
+        val msg = "✓ Visitados: ${rep.visitados}   (🛒 ${rep.compraron} compraron · 🙅 ${rep.sinCompra} no)\n" +
+            "✕ No visitados: ${rep.noVisitados}\n" +
+            (if (rep.pendientes > 0) "· Sin marcar: ${rep.pendientes}\n" else "") +
+            "\nAl cerrar se guarda este reporte y la ruta queda limpia (sin verdes) para la próxima vez. Los clientes y sus números se quedan."
+        MaterialAlertDialogBuilder(this).setTitle(if (terminada) "🏁 ¡Ruta completa! ¿La cierras?" else "🏁 Cerrar ruta de hoy")
+            .setMessage(msg)
+            .setPositiveButton("Cerrar ruta") { _, _ -> cerrarAhora() }
+            .setNeutralButton("Ver reporte") { _, _ -> verReporte(rep, alCerrar = true) }
+            .setNegativeButton(if (terminada) "Después" else "Cancelar", null).show()
     }
 
-    /** Historial de la ruta semana a semana. */
-    private fun historialRuta() {
-        val fmt = java.text.SimpleDateFormat("EEE d MMM yyyy", Locale("es", "MX"))
-        val texto = if (ruta.recorridos.isEmpty()) "Aún no hay semanas guardadas.\nAl finalizar la ruta (o al abrirla otro día) se guarda el resumen aquí."
-            else ruta.recorridos.asReversed().joinToString("\n") { r ->
-                val pct = if (r.total > 0) r.visitados * 100 / r.total else 0
-                "${fmt.format(java.util.Date(r.fecha))}\n   ✓ ${r.visitados}   ✕ ${r.noVisitados}   sin marcar ${r.pendientes}   ($pct%)\n"
+    private fun cerrarAhora() {
+        val r = Almacen.finalizar(this, ruta) ?: return
+        recienMarcado = null; primerEncuadre = false
+        celebrar(true, grande = true)
+        pintar(); b.lista.scheduleLayoutAnimation(); b.lista.scrollToPosition(0)
+        Snackbar.make(b.root, "🏁 Ruta cerrada · reporte guardado (✓ ${r.visitados}  ✕ ${r.noVisitados})", Snackbar.LENGTH_LONG)
+            .setAction("Ver reporte") { verReporte(r) }.show()
+    }
+
+    /** Muestra un reporte con opción de mandarlo por WhatsApp. */
+    private fun verReporte(r: Recorrido, alCerrar: Boolean = false) {
+        val texto = r.reporte(ruta.nombre + if (ruta.dia > 0) " / ${Ruta.DIAS[ruta.dia]}" else "")
+        val d = MaterialAlertDialogBuilder(this).setTitle("📋 Reporte").setMessage(texto)
+            .setNeutralButton("Compartir") { _, _ ->
+                startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"; putExtra(Intent.EXTRA_TEXT, texto)
+                }, "Mandar reporte"))
             }
-        MaterialAlertDialogBuilder(this).setTitle("📊 ${ruta.nombre}: semanas anteriores").setMessage(texto)
+        if (alCerrar) d.setPositiveButton("Cerrar ruta") { _, _ -> cerrarAhora() }.setNegativeButton("Volver", null)
+        else d.setPositiveButton("Listo", null)
+        d.show()
+    }
+
+    /** Reportes guardados de esta ruta, día por día. */
+    private fun historialRuta() {
+        if (ruta.recorridos.isEmpty()) {
+            MaterialAlertDialogBuilder(this).setTitle("📊 Reportes")
+                .setMessage("Aún no hay reportes.\nCuando toques «Cerrar ruta» (o abras la ruta otro día) se guarda aquí lo que pasó con cada cliente.")
+                .setPositiveButton("OK", null).show(); return
+        }
+        val fmt = java.text.SimpleDateFormat("EEE d MMM yyyy", Locale("es", "MX"))
+        val lista = ruta.recorridos.asReversed()
+        val items = lista.map { r ->
+            val pct = if (r.total > 0) r.visitados * 100 / r.total else 0
+            "${fmt.format(java.util.Date(r.fecha))}  ·  $pct%\n${r.resumen()}"
+        }.toTypedArray()
+        MaterialAlertDialogBuilder(this).setTitle("📊 Reportes de ${ruta.nombre}")
+            .setItems(items) { _, w -> verReporte(lista[w]) }
             .setPositiveButton("Cerrar", null).show()
+    }
+
+    /** Animación de festejo: círculo con palomita (o ✕) que aparece en el centro con confeti. */
+    private fun celebrar(ok: Boolean, grande: Boolean = false) {
+        val raiz = window.decorView as ViewGroup
+        val d = resources.displayMetrics.density
+        val tam = ((if (grande) 120 else 88) * d).toInt()
+        val capa = android.widget.FrameLayout(this).apply { isClickable = false; isFocusable = false }
+        raiz.addView(capa, ViewGroup.LayoutParams(-1, -1))
+        val circulo = android.widget.ImageView(this).apply {
+            setImageResource(if (ok) R.drawable.ic_check else R.drawable.ic_cerrar)
+            setColorFilter(Color.WHITE)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                if (ok) { colors = intArrayOf(Color.parseColor("#4CD97B"), Color.parseColor("#1E9E4A")) } else setColor(Color.parseColor("#FF453A"))
+            }
+            val pad = tam / 4; setPadding(pad, pad, pad, pad)
+            elevation = 16 * d; scaleX = 0f; scaleY = 0f; alpha = 0f
+        }
+        capa.addView(circulo, android.widget.FrameLayout.LayoutParams(tam, tam, android.view.Gravity.CENTER))
+        circulo.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(380)
+            .setInterpolator(android.view.animation.OvershootInterpolator(2.2f)).withEndAction {
+                circulo.animate().scaleX(1.35f).scaleY(1.35f).alpha(0f).setStartDelay(if (grande) 500 else 260).setDuration(300).start()
+            }.start()
+        if (ok) {   // confeti
+            val colores = intArrayOf(Color.parseColor("#30C463"), Color.parseColor("#2F6BFF"), Color.parseColor("#7B5CFF"),
+                Color.parseColor("#FF9F0A"), Color.parseColor("#FF375F"), Color.parseColor("#FFD60A"))
+            val n = if (grande) 34 else 18
+            repeat(n) { k ->
+                val s = ((5 + (k % 4) * 2) * d).toInt()
+                val bolita = View(this).apply {
+                    background = android.graphics.drawable.GradientDrawable().apply {
+                        shape = if (k % 3 == 0) android.graphics.drawable.GradientDrawable.RECTANGLE else android.graphics.drawable.GradientDrawable.OVAL
+                        cornerRadius = 2 * d; setColor(colores[k % colores.size])
+                    }
+                }
+                capa.addView(bolita, android.widget.FrameLayout.LayoutParams(s, s, android.view.Gravity.CENTER))
+                val ang = Math.toRadians(360.0 * k / n + (k * 37 % 20))
+                val dist = (if (grande) 190 else 130) * d * (0.6f + (k % 5) / 8f)
+                bolita.animate().translationX((Math.cos(ang) * dist).toFloat()).translationY((Math.sin(ang) * dist).toFloat() + 40 * d)
+                    .rotation(360f * (if (k % 2 == 0) 1 else -1)).alpha(0f).setStartDelay(120)
+                    .setDuration(if (grande) 1100 else 800).setInterpolator(android.view.animation.DecelerateInterpolator(1.6f)).start()
+            }
+        }
+        capa.postDelayed({ raiz.removeView(capa) }, if (grande) 1700 else 1200)
+        if (android.os.Build.VERSION.SDK_INT >= 30) b.root.performHapticFeedback(if (ok) android.view.HapticFeedbackConstants.CONFIRM else android.view.HapticFeedbackConstants.REJECT)
+        else b.root.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
     }
 
     private fun arrastrarParaReordenar() {
@@ -807,15 +904,9 @@ class RutaActivity : AppCompatActivity() {
     private fun menu(id: Int) {
         when (id) {
             R.id.nuevoDia -> MaterialAlertDialogBuilder(this).setTitle("↺ Reiniciar visitas")
-                .setMessage("Se quitan las marcas ✓ y ✕ (sin guardar resumen). Los clientes, sus números y su historial se quedan.\n\nPara guardar el resumen de hoy usa «Finalizar ruta».")
+                .setMessage("Se quitan las marcas ✓ y ✕ SIN guardar reporte. Los clientes, sus números y su historial se quedan.\n\nPara guardar el reporte de hoy usa el botón «Cerrar ruta».")
                 .setPositiveButton("Reiniciar") { _, _ -> Almacen.reiniciar(this, ruta); pintar(); b.lista.scheduleLayoutAnimation() }
                 .setNegativeButton("Cancelar", null).show()
-            R.id.finalizar -> if (esProspectos) Unit else if (ruta.visitadas + ruta.noVisitadas == 0)
-                Toast.makeText(this, "Aún no hay visitas marcadas hoy", Toast.LENGTH_SHORT).show()
-                else MaterialAlertDialogBuilder(this).setTitle("🏁 Finalizar ruta")
-                    .setMessage("✓ ${ruta.visitadas} visitados   ✕ ${ruta.noVisitadas} sin visita   faltan ${ruta.pendientes}\n\nSe guarda el resumen de hoy y la ruta queda en blanco para la próxima semana.")
-                    .setPositiveButton("Finalizar") { _, _ -> finalizarRuta() }
-                    .setNegativeButton("Cancelar", null).show()
             R.id.historialRuta -> historialRuta()
             R.id.compartir -> compartir()
             R.id.filtrar -> {

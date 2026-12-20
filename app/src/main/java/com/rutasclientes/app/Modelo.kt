@@ -49,12 +49,63 @@ data class Parada(
     }
 }
 
-/** Resumen de un día de ruta terminado (para ver semana a semana cómo va). */
-data class Recorrido(val fecha: Long, val total: Int, val visitados: Int, val noVisitados: Int) {
-    val pendientes get() = (total - visitados - noVisitados).coerceAtLeast(0)
-    fun toJson() = JSONObject().put("fecha", fecha).put("total", total).put("visitados", visitados).put("noVisitados", noVisitados)
+/** Una línea del reporte del día: qué pasó con cada cliente. */
+data class FilaReporte(
+    val numero: Int, val nombre: String,
+    val resultado: String,          // COMPRO | SIN_COMPRA | VISITADO | NO_VISITADA | SIN_MARCAR
+    val motivo: String = "", val cambios: String = "", val detalle: String = "", val comentario: String = "",
+) {
+    fun toJson() = JSONObject().put("n", numero).put("nombre", nombre).put("resultado", resultado)
+        .put("motivo", motivo).put("cambios", cambios).put("detalle", detalle).put("comentario", comentario)
+    fun texto(): String {
+        val r = when (resultado) {
+            "COMPRO" -> "🛒 Compró"
+            "SIN_COMPRA" -> "🙅 No compró" + if (motivo.isNotBlank()) " ($motivo)" else ""
+            "VISITADO" -> "✓ Visitado"
+            "NO_VISITADA" -> "✕ No visitado" + if (motivo.isNotBlank()) " ($motivo)" else ""
+            else -> "· Sin marcar"
+        }
+        val extra = listOfNotNull(
+            if (cambios == "SI") "cambios: " + detalle.ifBlank { "sí" } else null,
+            comentario.takeIf { it.isNotBlank() })
+        return "$numero. $nombre — $r" + if (extra.isNotEmpty()) " · " + extra.joinToString(" · ") else ""
+    }
     companion object {
-        fun fromJson(o: JSONObject) = Recorrido(o.optLong("fecha"), o.optInt("total"), o.optInt("visitados"), o.optInt("noVisitados"))
+        fun fromJson(o: JSONObject) = FilaReporte(o.optInt("n"), o.optString("nombre"), o.optString("resultado"),
+            o.optString("motivo"), o.optString("cambios"), o.optString("detalle"), o.optString("comentario"))
+    }
+}
+
+/** Reporte de un día de ruta cerrado (para ver día a día / semana a semana cómo va). */
+data class Recorrido(val fecha: Long, val total: Int, val visitados: Int, val noVisitados: Int,
+                     val filas: List<FilaReporte> = emptyList()) {
+    val pendientes get() = (total - visitados - noVisitados).coerceAtLeast(0)
+    val compraron get() = filas.count { it.resultado == "COMPRO" }
+    val sinCompra get() = filas.count { it.resultado == "SIN_COMPRA" }
+    fun toJson() = JSONObject().put("fecha", fecha).put("total", total).put("visitados", visitados).put("noVisitados", noVisitados)
+        .put("filas", JSONArray().apply { filas.forEach { put(it.toJson()) } })
+
+    /** Resumen de una línea. */
+    fun resumen() = "✓ $visitados" + (if (filas.isNotEmpty()) " (🛒 $compraron compraron)" else "") + "  ✕ $noVisitados  · sin marcar $pendientes"
+
+    /** Reporte completo para leer o mandar por WhatsApp. */
+    fun reporte(nombreRuta: String): String {
+        val f = java.text.SimpleDateFormat("EEEE d 'de' MMMM yyyy", java.util.Locale("es", "MX")).format(java.util.Date(fecha))
+        val sb = StringBuilder("📋 Ruta $nombreRuta — $f\n\n")
+        sb.append("Clientes: $total\n✓ Visitados: $visitados\n")
+        if (filas.isNotEmpty()) sb.append("   🛒 Compraron: $compraron\n   🙅 No compraron: $sinCompra\n")
+        sb.append("✕ No visitados: $noVisitados\n")
+        val motivos = filas.filter { it.resultado == "NO_VISITADA" }.groupingBy { it.motivo.ifBlank { "sin motivo" } }.eachCount()
+        motivos.forEach { (m, c) -> sb.append("   • $m: $c\n") }
+        sb.append("· Sin marcar: $pendientes\n")
+        val cambios = filas.count { it.cambios == "SI" }
+        if (cambios > 0) sb.append("🔁 Pidieron cambios: $cambios\n")
+        if (filas.isNotEmpty()) sb.append("\n").append(filas.joinToString("\n") { it.texto() })
+        return sb.toString()
+    }
+    companion object {
+        fun fromJson(o: JSONObject) = Recorrido(o.optLong("fecha"), o.optInt("total"), o.optInt("visitados"), o.optInt("noVisitados"),
+            o.optJSONArray("filas")?.let { a -> (0 until a.length()).map { FilaReporte.fromJson(a.getJSONObject(it)) } } ?: emptyList())
     }
 }
 
@@ -160,12 +211,32 @@ object Almacen {
     private val fmtDia = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US)
     fun mismoDia(a: Long, b: Long) = fmtDia.format(java.util.Date(a)) == fmtDia.format(java.util.Date(b))
 
-    /** Guarda el resumen de hoy en el historial de la ruta (reemplaza el de hoy si ya había). */
+    /** Reporte del día [fecha]: qué pasó con cada cliente según su marca y la visita registrada ese día. */
+    fun reporteDe(r: Ruta, fecha: Long): Recorrido {
+        val filas = r.paradas.mapIndexed { i, p ->
+            val marcadaEseDia = p.estado != Estado.PENDIENTE && mismoDia(p.marcadaEn, fecha)
+            val v = if (marcadaEseDia) p.historial.lastOrNull { mismoDia(it.fecha, fecha) } else null
+            val res = when {
+                !marcadaEseDia -> "SIN_MARCAR"
+                p.estado == Estado.NO_VISITADA -> "NO_VISITADA"
+                v?.compro == "SI" -> "COMPRO"
+                v?.compro == "NO" -> "SIN_COMPRA"
+                else -> "VISITADO"
+            }
+            FilaReporte(i + 1, p.nombre, res, v?.motivo ?: "", v?.cambios ?: "", v?.detalle ?: "",
+                v?.comentario?.takeIf { res != "NO_VISITADA" || it != v.motivo } ?: "")
+        }
+        return Recorrido(fecha, r.paradas.size, filas.count { it.resultado in listOf("COMPRO", "SIN_COMPRA", "VISITADO") },
+            filas.count { it.resultado == "NO_VISITADA" }, filas)
+    }
+
+    /** Guarda el reporte de hoy en el historial de la ruta (reemplaza el de hoy si ya había). */
     private fun anotarRecorrido(r: Ruta, fecha: Long) {
         val marcadas = r.paradas.filter { it.estado != Estado.PENDIENTE }
         if (marcadas.isEmpty()) return
+        val rep = reporteDe(r, fecha)
         r.recorridos.removeAll { mismoDia(it.fecha, fecha) }
-        r.recorridos.add(Recorrido(fecha, r.paradas.size, r.visitadas, r.noVisitadas))
+        r.recorridos.add(rep)
         r.recorridos.sortBy { it.fecha }
         while (r.recorridos.size > 104) r.recorridos.removeAt(0)   // ~2 años
     }
@@ -199,7 +270,7 @@ object Almacen {
         val delDia = r.paradas.filter { it.estado != Estado.PENDIENTE && mismoDia(it.marcadaEn, fecha) }
         var resumen: Recorrido? = null
         if (r.recorridos.none { mismoDia(it.fecha, fecha) } && delDia.isNotEmpty()) {
-            resumen = Recorrido(fecha, r.paradas.size, delDia.count { it.estado == Estado.VISITADA }, delDia.count { it.estado == Estado.NO_VISITADA })
+            resumen = reporteDe(r, fecha)
             r.recorridos.add(resumen); r.recorridos.sortBy { it.fecha }
             while (r.recorridos.size > 104) r.recorridos.removeAt(0)
         }

@@ -9,7 +9,17 @@
         android:layout_width="match_parent" android:layout_height="?attr/actionBarSize"
         android:background="@color/superficie" android:elevation="0dp"
         app:navigationIcon="@drawable/ic_atras" app:subtitleTextColor="@color/texto2"
-        app:titleTextAppearance="@style/TextAppearance.Material3.TitleLarge" app:titleTextColor="@color/texto" />
+        app:titleTextAppearance="@style/TextAppearance.Material3.TitleLarge" app:titleTextColor="@color/texto">
+        <!-- Cerrar ruta: guarda el reporte del día y deja la ruta limpia para la próxima vez -->
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/cerrarRuta"
+            android:layout_width="wrap_content" android:layout_height="44dp" android:layout_gravity="end"
+            android:layout_marginEnd="4dp" android:insetTop="0dp" android:insetBottom="0dp"
+            android:paddingHorizontal="14dp" android:text="Cerrar ruta" android:textSize="13sp" android:textStyle="bold"
+            android:stateListAnimator="@animator/presion"
+            app:backgroundTint="@color/verde" app:cornerRadius="22dp" app:icon="@drawable/ic_bandera"
+            app:iconPadding="4dp" app:iconSize="18dp" />
+    </com.google.android.material.appbar.MaterialToolbar>
 
     <FrameLayout android:id="@+id/contenedorMapa"
         android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
@@ -101,7 +111,7 @@
                 android:id="@+id/avance"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:layout_marginTop="6dp" app:indicatorColor="@color/verde" app:trackColor="#E3E4EA"
-                app:trackThickness="5dp" app:trackCornerRadius="3dp" />
+                app:trackThickness="5dp" app:trackCornerRadius="3dp" app:trackStopIndicatorSize="0dp" app:indicatorTrackGapSize="0dp" />
         </LinearLayout>
 
         <androidx.recyclerview.widget.RecyclerView

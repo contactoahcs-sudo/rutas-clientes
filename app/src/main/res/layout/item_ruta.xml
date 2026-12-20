@@ -27,7 +27,7 @@
                 android:id="@+id/avance"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:layout_marginTop="10dp" app:indicatorColor="@color/verde" app:trackColor="#EEEEF3"
-                app:trackThickness="6dp" app:trackCornerRadius="3dp" />
+                app:trackThickness="6dp" app:trackCornerRadius="3dp" app:trackStopIndicatorSize="0dp" app:indicatorTrackGapSize="0dp" />
             <TextView android:id="@+id/ultima"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:layout_marginTop="6dp" android:textColor="@color/texto2" android:textSize="12sp"
