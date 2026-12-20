@@ -37,11 +37,13 @@
                 android:orientation="horizontal" android:padding="16dp"
                 android:stateListAnimator="@animator/presion_suave"
                 android:clickable="true" android:focusable="true">
-                <FrameLayout android:layout_width="64dp" android:layout_height="64dp">
+                <FrameLayout android:layout_width="72dp" android:layout_height="72dp">
                     <com.google.android.material.progressindicator.CircularProgressIndicator
                         android:id="@+id/anilloHoy"
-                        android:layout_width="match_parent" android:layout_height="match_parent"
-                        app:indicatorColor="#FFFFFF" app:indicatorSize="64dp" app:trackColor="#40FFFFFF"
+                        android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:layout_gravity="center"
+                        app:indicatorColor="#FFFFFF" app:indicatorSize="64dp" app:indicatorInset="0dp"
+                        app:indicatorTrackGapSize="0dp" app:trackColor="#40FFFFFF"
                         app:trackThickness="6dp" app:trackCornerRadius="3dp" />
                     <TextView android:id="@+id/porcentajeHoy"
                         android:layout_width="match_parent" android:layout_height="match_parent"
