@@ -1,20 +1,55 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content">
+<LinearLayout
     android:layout_width="match_parent" android:layout_height="wrap_content"
-    android:orientation="vertical" android:paddingHorizontal="24dp" android:paddingTop="8dp">
+    android:orientation="vertical" android:paddingHorizontal="24dp" android:paddingTop="4dp">
     <RadioGroup android:id="@+id/tipo" android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:layout_marginBottom="8dp" android:orientation="vertical">
+        android:layout_marginBottom="4dp" android:orientation="vertical">
         <RadioButton android:id="@+id/tipoCliente" android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:text="Cliente de esta ruta" />
         <RadioButton android:id="@+id/tipoProspecto" android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:text="★ Prospecto: tienda por convencer (no entra a la ruta)" />
     </RadioGroup>
-    <EditText android:id="@+id/nombre" android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:hint="Nombre del cliente (ej. Super x24 Cristal)" android:inputType="textCapWords" />
-    <EditText android:id="@+id/direccion" android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:hint="Dirección (opcional)" android:inputType="textPostalAddress" />
-    <EditText android:id="@+id/telefono" android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:hint="Teléfono (opcional)" android:inputType="phone" />
-    <EditText android:id="@+id/nota" android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:hint="Nota (encargado, horario, pedido…)" android:inputType="textMultiLine|textCapSentences" />
+    <com.google.android.material.textfield.TextInputLayout
+        style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:hint="Nombre de la tienda o punto" xmlns:app="http://schemas.android.com/apk/res-auto"
+        app:boxCornerRadiusTopStart="14dp" app:boxCornerRadiusTopEnd="14dp"
+        app:boxCornerRadiusBottomStart="14dp" app:boxCornerRadiusBottomEnd="14dp">
+        <com.google.android.material.textfield.TextInputEditText android:id="@+id/nombre"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:imeOptions="actionDone" android:inputType="textCapWords" />
+    </com.google.android.material.textfield.TextInputLayout>
+    <com.google.android.material.textfield.TextInputLayout
+        style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+        android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp"
+        android:hint="Dirección (opcional)" xmlns:app="http://schemas.android.com/apk/res-auto"
+        app:boxCornerRadiusTopStart="14dp" app:boxCornerRadiusTopEnd="14dp"
+        app:boxCornerRadiusBottomStart="14dp" app:boxCornerRadiusBottomEnd="14dp">
+        <com.google.android.material.textfield.TextInputEditText android:id="@+id/direccion"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:inputType="textPostalAddress" />
+    </com.google.android.material.textfield.TextInputLayout>
+    <com.google.android.material.textfield.TextInputLayout
+        style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+        android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp"
+        android:hint="Teléfono (opcional)" xmlns:app="http://schemas.android.com/apk/res-auto"
+        app:boxCornerRadiusTopStart="14dp" app:boxCornerRadiusTopEnd="14dp"
+        app:boxCornerRadiusBottomStart="14dp" app:boxCornerRadiusBottomEnd="14dp">
+        <com.google.android.material.textfield.TextInputEditText android:id="@+id/telefono"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:inputType="phone" />
+    </com.google.android.material.textfield.TextInputLayout>
+    <com.google.android.material.textfield.TextInputLayout
+        style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+        android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp"
+        android:hint="Notas (encargado, horario, pedido…)" xmlns:app="http://schemas.android.com/apk/res-auto"
+        app:boxCornerRadiusTopStart="14dp" app:boxCornerRadiusTopEnd="14dp"
+        app:boxCornerRadiusBottomStart="14dp" app:boxCornerRadiusBottomEnd="14dp">
+        <com.google.android.material.textfield.TextInputEditText android:id="@+id/nota"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:inputType="textMultiLine|textCapSentences" />
+    </com.google.android.material.textfield.TextInputLayout>
 </LinearLayout>
+</ScrollView>

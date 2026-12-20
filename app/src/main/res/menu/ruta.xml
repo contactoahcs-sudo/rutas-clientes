@@ -1,5 +1,7 @@
 <menu xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:id="@+id/nuevoDia" android:title="Nuevo día (borrar marcas ✓ ✕)" />
+    <item android:id="@+id/finalizar" android:title="🏁 Finalizar ruta (guardar y reiniciar)" />
+    <item android:id="@+id/nuevoDia" android:title="↺ Reiniciar visitas (quitar ✓ ✕)" />
+    <item android:id="@+id/historialRuta" android:title="📊 Semanas anteriores" />
     <item android:id="@+id/filtrar" android:title="🏷 Resaltar por etiqueta" />
     <item android:id="@+id/compartir" android:title="Compartir ruta (WhatsApp…) con otro Mis Rutas" />
     <item android:id="@+id/importar" android:title="Importar paradas (CSV / Excel CSV / KML / GPX)" />

@@ -1,37 +1,83 @@
 <?xml version="1.0" encoding="utf-8"?>
 <androidx.coordinatorlayout.widget.CoordinatorLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-    android:layout_width="match_parent" android:layout_height="match_parent">
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@color/fondo">
 
     <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent"
         android:orientation="vertical">
 
-        <com.google.android.material.appbar.MaterialToolbar
-            android:id="@+id/toolbar"
-            android:layout_width="match_parent" android:layout_height="?attr/actionBarSize"
-            android:background="#1F2329"
-            app:title="Mis Rutas" app:titleTextColor="#FFFFFF" />
-
-        <TextView android:id="@+id/hoy"
+        <!-- Cabecera con degradado (estilo App Store) -->
+        <LinearLayout android:id="@+id/cabecera"
             android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:padding="16dp" android:textColor="#F28C28" android:textSize="15sp" />
+            android:background="@drawable/fondo_cabecera" android:orientation="vertical"
+            android:paddingBottom="20dp">
+
+            <com.google.android.material.appbar.MaterialToolbar
+                android:id="@+id/toolbar"
+                android:layout_width="match_parent" android:layout_height="?attr/actionBarSize"
+                android:background="@android:color/transparent"
+                app:subtitleTextColor="#CCFFFFFF" app:titleTextColor="#FFFFFF"
+                app:titleTextAppearance="@style/TextAppearance.Material3.TitleLarge" />
+
+            <TextView android:id="@+id/fecha"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:paddingHorizontal="20dp" android:textAllCaps="true" android:letterSpacing="0.08"
+                android:textColor="#B3FFFFFF" android:textSize="12sp" android:textStyle="bold" />
+            <TextView android:id="@+id/saludo"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:paddingHorizontal="20dp" android:text="Mis Rutas"
+                android:fontFamily="sans-serif-black" android:textColor="#FFFFFF" android:textSize="32sp" />
+
+            <!-- Tarjeta de vidrio con la ruta de hoy -->
+            <LinearLayout android:id="@+id/tarjetaHoy"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginHorizontal="16dp" android:layout_marginTop="14dp"
+                android:background="@drawable/fondo_vidrio_oscuro" android:gravity="center_vertical"
+                android:orientation="horizontal" android:padding="16dp"
+                android:stateListAnimator="@animator/presion_suave"
+                android:clickable="true" android:focusable="true">
+                <FrameLayout android:layout_width="64dp" android:layout_height="64dp">
+                    <com.google.android.material.progressindicator.CircularProgressIndicator
+                        android:id="@+id/anilloHoy"
+                        android:layout_width="match_parent" android:layout_height="match_parent"
+                        app:indicatorColor="#FFFFFF" app:indicatorSize="64dp" app:trackColor="#40FFFFFF"
+                        app:trackThickness="6dp" app:trackCornerRadius="3dp" />
+                    <TextView android:id="@+id/porcentajeHoy"
+                        android:layout_width="match_parent" android:layout_height="match_parent"
+                        android:gravity="center" android:textColor="#FFFFFF" android:textSize="15sp"
+                        android:textStyle="bold" />
+                </FrameLayout>
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+                    android:layout_marginStart="14dp" android:layout_weight="1" android:orientation="vertical">
+                    <TextView android:id="@+id/hoy"
+                        android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:textColor="#FFFFFF" android:textSize="17sp" android:textStyle="bold" />
+                    <TextView android:id="@+id/hoyDetalle"
+                        android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp" android:textColor="#D9FFFFFF" android:textSize="13sp" />
+                </LinearLayout>
+            </LinearLayout>
+        </LinearLayout>
 
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/lista"
             android:layout_width="match_parent" android:layout_height="match_parent"
-            android:clipToPadding="false" android:paddingBottom="96dp" />
+            android:clipToPadding="false" android:paddingTop="10dp" android:paddingBottom="110dp"
+            android:layoutAnimation="@anim/lista_entra" />
     </LinearLayout>
 
     <TextView android:id="@+id/vacio"
         android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:layout_gravity="center" android:gravity="center" android:padding="32dp"
-        android:text="Aún no tienes rutas.\nToca + para crear la de hoy (ej. 38 / Jueves)."
-        android:textColor="#9AA0A6" android:textSize="16sp" android:visibility="gone" />
+        android:layout_gravity="center" android:layout_marginTop="120dp" android:gravity="center" android:padding="32dp"
+        android:text="Aún no tienes rutas.\nToca «Nueva ruta» para crear la de hoy."
+        android:textColor="@color/texto2" android:textSize="16sp" android:visibility="gone" />
 
     <com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton
         android:id="@+id/nueva"
         android:layout_width="wrap_content" android:layout_height="wrap_content"
         android:layout_gravity="bottom|end" android:layout_margin="20dp"
-        android:text="Nueva ruta" android:textColor="#FFFFFF"
-        app:backgroundTint="#43A047" app:icon="@android:drawable/ic_input_add" app:iconTint="#FFFFFF" />
+        android:text="Nueva ruta" android:textColor="#FFFFFF" android:textStyle="bold"
+        app:backgroundTint="@color/azul" app:icon="@drawable/ic_mas" app:iconTint="#FFFFFF"
+        app:shapeAppearanceOverlay="@style/FormaPildora" />
 </androidx.coordinatorlayout.widget.CoordinatorLayout>

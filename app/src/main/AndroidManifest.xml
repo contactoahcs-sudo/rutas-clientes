@@ -61,6 +61,7 @@
 
         <activity
             android:name=".RutaActivity"
+            android:theme="@style/Theme.Rutas.Claro"
             android:exported="false" />
 
         <provider

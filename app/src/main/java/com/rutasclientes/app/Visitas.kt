@@ -1,5 +1,6 @@
 package com.rutasclientes.app
 
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
@@ -94,7 +95,7 @@ object Visitas {
         }
         caja.addView(comentario)
 
-        AlertDialog.Builder(ctx).setTitle("✓ Visita a ${p.nombre}")
+        MaterialAlertDialogBuilder(ctx).setTitle("✓ Visita a ${p.nombre}")
             .setView(android.widget.ScrollView(ctx).apply { addView(caja) })
             .setPositiveButton("Guardar visita") { _, _ ->
                 val c = when (grupo.checkedRadioButtonId) { rNo.id -> "NO"; rSi.id -> "SI"; else -> "" }
@@ -112,7 +113,7 @@ object Visitas {
             else p.historial.asReversed().joinToString("\n\n") { v ->
                 fmtLargo.format(Date(v.fecha)) + "\n" + v.resumen().substringAfter(": ")
             }
-        AlertDialog.Builder(ctx).setTitle("📋 Visitas de ${p.nombre}").setMessage(texto)
+        MaterialAlertDialogBuilder(ctx).setTitle("📋 Visitas de ${p.nombre}").setMessage(texto)
             .setPositiveButton("Cerrar", null)
             .apply {
                 if (p.historial.isNotEmpty()) setNeutralButton("Compartir") { _, _ ->

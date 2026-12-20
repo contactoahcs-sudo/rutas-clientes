@@ -49,11 +49,21 @@ data class Parada(
     }
 }
 
+/** Resumen de un día de ruta terminado (para ver semana a semana cómo va). */
+data class Recorrido(val fecha: Long, val total: Int, val visitados: Int, val noVisitados: Int) {
+    val pendientes get() = (total - visitados - noVisitados).coerceAtLeast(0)
+    fun toJson() = JSONObject().put("fecha", fecha).put("total", total).put("visitados", visitados).put("noVisitados", noVisitados)
+    companion object {
+        fun fromJson(o: JSONObject) = Recorrido(o.optLong("fecha"), o.optInt("total"), o.optInt("visitados"), o.optInt("noVisitados"))
+    }
+}
+
 data class Ruta(
     val id: String = UUID.randomUUID().toString(),
     var nombre: String,
     var dia: Int,                       // 1 = lunes ... 7 = domingo, 0 = sin día
     val paradas: MutableList<Parada> = mutableListOf(),
+    val recorridos: MutableList<Recorrido> = mutableListOf(),   // historial semana a semana
 ) {
     val visitadas get() = paradas.count { it.estado == Estado.VISITADA }
     val noVisitadas get() = paradas.count { it.estado == Estado.NO_VISITADA }
@@ -62,6 +72,7 @@ data class Ruta(
 
     fun toJson() = JSONObject().put("id", id).put("nombre", nombre).put("dia", dia)
         .put("paradas", JSONArray().apply { paradas.forEach { put(it.toJson()) } })
+        .put("recorridos", JSONArray().apply { recorridos.forEach { put(it.toJson()) } })
 
     companion object {
         val DIAS = listOf("Sin día", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo")
@@ -70,6 +81,7 @@ data class Ruta(
             return Ruta(
                 id = o.optString("id"), nombre = o.optString("nombre"), dia = o.optInt("dia"),
                 paradas = (0 until arr.length()).map { Parada.fromJson(arr.getJSONObject(it)) }.toMutableList(),
+                recorridos = o.optJSONArray("recorridos")?.let { a -> (0 until a.length()).map { Recorrido.fromJson(a.getJSONObject(it)) }.toMutableList() } ?: mutableListOf(),
             )
         }
     }
@@ -143,6 +155,61 @@ object Almacen {
         rutasDelDia(ctx).filter { it.dia == dia }.forEach { r -> r.paradas.removeAll { it.id == p.id } }
 
     fun ruta(ctx: Context, id: String) = rutas(ctx).firstOrNull { it.id == id }
+
+    // ---------- Reinicio de visitas (semana a semana) ----------
+    private val fmtDia = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US)
+    fun mismoDia(a: Long, b: Long) = fmtDia.format(java.util.Date(a)) == fmtDia.format(java.util.Date(b))
+
+    /** Guarda el resumen de hoy en el historial de la ruta (reemplaza el de hoy si ya había). */
+    private fun anotarRecorrido(r: Ruta, fecha: Long) {
+        val marcadas = r.paradas.filter { it.estado != Estado.PENDIENTE }
+        if (marcadas.isEmpty()) return
+        r.recorridos.removeAll { mismoDia(it.fecha, fecha) }
+        r.recorridos.add(Recorrido(fecha, r.paradas.size, r.visitadas, r.noVisitadas))
+        r.recorridos.sortBy { it.fecha }
+        while (r.recorridos.size > 104) r.recorridos.removeAt(0)   // ~2 años
+    }
+
+    /** Termina la ruta de hoy: guarda el resumen y deja todo listo (sin verdes) para la próxima vez. */
+    fun finalizar(ctx: Context, r: Ruta): Recorrido? {
+        anotarRecorrido(r, System.currentTimeMillis())
+        r.paradas.forEach { it.estado = Estado.PENDIENTE; it.marcadaEn = 0 }
+        guardar(ctx)
+        return r.recorridos.lastOrNull()
+    }
+
+    /** Solo quita las marcas ✓ ✕ (sin guardar resumen). */
+    fun reiniciar(ctx: Context, r: Ruta) {
+        r.paradas.forEach { it.estado = Estado.PENDIENTE; it.marcadaEn = 0 }
+        guardar(ctx)
+    }
+
+    /**
+     * Si la ruta tiene marcas de un día anterior (ej. el sábado pasado), guarda su resumen
+     * y la deja en blanco para hoy. El registro de cada cliente (historial) no se toca.
+     * @return el resumen guardado, o null si no hubo nada que reiniciar.
+     */
+    fun reiniciarSiOtroDia(ctx: Context, r: Ruta): Recorrido? {
+        if (r.id == PROSPECTOS) return null
+        val ahora = System.currentTimeMillis()
+        val viejas = r.paradas.filter { it.estado != Estado.PENDIENTE && !mismoDia(it.marcadaEn, ahora) }
+        if (viejas.isEmpty()) return null
+        val fecha = viejas.maxOf { it.marcadaEn }
+        // Resumen de ese día solo con las marcas de ese día (un cliente de varios días pudo marcarse en otra ruta)
+        val delDia = r.paradas.filter { it.estado != Estado.PENDIENTE && mismoDia(it.marcadaEn, fecha) }
+        var resumen: Recorrido? = null
+        if (r.recorridos.none { mismoDia(it.fecha, fecha) } && delDia.isNotEmpty()) {
+            resumen = Recorrido(fecha, r.paradas.size, delDia.count { it.estado == Estado.VISITADA }, delDia.count { it.estado == Estado.NO_VISITADA })
+            r.recorridos.add(resumen); r.recorridos.sortBy { it.fecha }
+            while (r.recorridos.size > 104) r.recorridos.removeAt(0)
+        }
+        viejas.forEach { it.estado = Estado.PENDIENTE; it.marcadaEn = 0 }
+        guardar(ctx)
+        return resumen ?: r.recorridos.lastOrNull()
+    }
+
+    /** Al abrir la app: todas las rutas con marcas viejas quedan en blanco. */
+    fun reiniciarTodasSiOtroDia(ctx: Context) = rutasDelDia(ctx).forEach { reiniciarSiOtroDia(ctx, it) }
 
     fun guardar(ctx: Context) {
         unirRepetidos(rutas(ctx))

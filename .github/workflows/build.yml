@@ -2,7 +2,8 @@ name: Build APK
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [ main, master, 'claude/**' ]
+  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -48,6 +49,7 @@ jobs:
           if-no-files-found: error
 
       - name: Publish GitHub Release (para auto-actualización)
+        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -58,6 +60,7 @@ jobs:
             --notes "Build automático de Mis Rutas $VER ."
 
       - name: Publish APK to 'apk' branch
+        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
         run: |
           cp MisRutas.apk /tmp/MisRutas.apk
           cd "$RUNNER_TEMP"
