@@ -1,31 +1,46 @@
 <?xml version="1.0" encoding="utf-8"?>
 <com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/tarjeta"
     android:layout_width="match_parent" android:layout_height="wrap_content"
-    android:layout_marginHorizontal="8dp" android:layout_marginVertical="4dp"
-    app:cardBackgroundColor="#262A31" app:cardCornerRadius="10dp" app:strokeWidth="0dp">
+    android:layout_marginHorizontal="12dp" android:layout_marginVertical="4dp"
+    app:cardBackgroundColor="@color/superficie" app:cardCornerRadius="18dp" app:cardElevation="0dp"
+    app:strokeColor="@color/linea" app:strokeWidth="0.5dp">
 
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:gravity="center_vertical" android:orientation="horizontal" android:padding="10dp">
+        android:gravity="center_vertical" android:orientation="horizontal"
+        android:paddingVertical="10dp" android:paddingStart="10dp" android:paddingEnd="8dp">
 
-        <TextView android:id="@+id/numero"
-            android:layout_width="36dp" android:layout_height="36dp"
-            android:background="@drawable/circulo" android:gravity="center"
-            android:textColor="#FFFFFF" android:textSize="14sp" android:textStyle="bold" />
+        <!-- El número es fijo: al marcar solo cambia de color (azul → verde ✓ / rojo ✕) -->
+        <FrameLayout android:layout_width="40dp" android:layout_height="40dp">
+            <TextView android:id="@+id/numero"
+                android:layout_width="40dp" android:layout_height="40dp"
+                android:background="@drawable/circulo" android:gravity="center"
+                android:textColor="#FFFFFF" android:textSize="15sp" android:textStyle="bold" />
+            <ImageView android:id="@+id/palomita"
+                android:layout_width="17dp" android:layout_height="17dp" android:layout_gravity="bottom|end"
+                android:background="@drawable/circulo" android:padding="2dp"
+                android:src="@drawable/ic_check" android:visibility="gone" app:tint="#FFFFFF" />
+        </FrameLayout>
 
         <com.google.android.material.imageview.ShapeableImageView android:id="@+id/foto"
-            android:layout_width="44dp" android:layout_height="44dp" android:layout_marginStart="8dp"
+            android:layout_width="46dp" android:layout_height="46dp" android:layout_marginStart="10dp"
             android:scaleType="centerCrop" android:visibility="gone"
             app:shapeAppearanceOverlay="@style/FotoRedonda" />
 
         <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
-            android:layout_marginStart="10dp" android:layout_weight="1" android:orientation="vertical">
+            android:layout_marginStart="12dp" android:layout_weight="1" android:orientation="vertical">
             <TextView android:id="@+id/nombre"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:textColor="#FFFFFF" android:textSize="16sp" />
+                android:textColor="@color/texto" android:textSize="16sp" android:textStyle="bold" />
+            <TextView android:id="@+id/estadoTexto"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginTop="2dp" android:textSize="12sp" android:textStyle="bold"
+                android:visibility="gone" />
             <TextView android:id="@+id/detalle"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:maxLines="2" android:textColor="#9AA0A6" android:textSize="12sp" />
+                android:layout_marginTop="1dp" android:maxLines="2" android:ellipsize="end"
+                android:textColor="@color/texto2" android:textSize="12sp" />
             <HorizontalScrollView android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:scrollbars="none">
                 <LinearLayout android:id="@+id/etiquetas"
@@ -34,8 +49,14 @@
             </HorizontalScrollView>
         </LinearLayout>
 
-        <TextView android:id="@+id/no" style="@style/BotonParada" android:text="✕" android:textColor="#E53935" />
-        <TextView android:id="@+id/si" style="@style/BotonParada" android:text="✓" android:textColor="#43A047" />
-        <TextView android:id="@+id/ir" style="@style/BotonParada" android:text="➤" android:textColor="#FBC02D" />
+        <ImageView android:id="@+id/no" style="@style/BotonParada"
+            android:background="@drawable/circulo_suave" android:contentDescription="No visitado"
+            android:src="@drawable/ic_cerrar" app:tint="@color/rojo" />
+        <ImageView android:id="@+id/si" style="@style/BotonParada"
+            android:background="@drawable/circulo_suave" android:contentDescription="Visitado"
+            android:src="@drawable/ic_check" app:tint="@color/verde" />
+        <ImageView android:id="@+id/ir" style="@style/BotonParada"
+            android:background="@drawable/circulo_suave" android:contentDescription="Ir"
+            android:src="@drawable/ic_navegar" app:tint="@color/azul" />
     </LinearLayout>
 </com.google.android.material.card.MaterialCardView>

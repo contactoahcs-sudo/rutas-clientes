@@ -1,20 +1,78 @@
 <resources>
-    <style name="Theme.Rutas" parent="Theme.Material3.Dark.NoActionBar">
-        <item name="colorPrimary">#F28C28</item>
+    <style name="Theme.Rutas" parent="Theme.Material3.Light.NoActionBar">
+        <item name="colorPrimary">@color/azul</item>
         <item name="colorOnPrimary">#FFFFFF</item>
-        <item name="colorSecondary">#43A047</item>
-        <item name="android:statusBarColor">#15181D</item>
-        <item name="android:windowBackground">#15181D</item>
+        <item name="colorPrimaryContainer">@color/azulSuave</item>
+        <item name="colorOnPrimaryContainer">@color/azul</item>
+        <item name="colorSecondary">@color/verde</item>
+        <item name="colorSecondaryContainer">@color/verdeSuave</item>
+        <item name="colorSurface">@color/superficie</item>
+        <item name="colorOnSurface">@color/texto</item>
+        <item name="android:colorBackground">@color/fondo</item>
+        <item name="android:windowBackground">@color/fondo</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@color/superficie</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowAnimationStyle">@style/AnimacionVentanas</item>
+        <item name="materialAlertDialogTheme">@style/DialogoPremium</item>
+        <item name="snackbarStyle">@style/SnackPremium</item>
     </style>
+
+    <!-- Pantalla de una ruta: barra de estado clara con íconos oscuros -->
+    <style name="Theme.Rutas.Claro">
+        <item name="android:statusBarColor">@color/superficie</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+
+    <style name="AnimacionVentanas" parent="@android:style/Animation.Activity">
+        <item name="android:activityOpenEnterAnimation">@anim/entra_derecha</item>
+        <item name="android:activityOpenExitAnimation">@anim/sale_atras</item>
+        <item name="android:activityCloseEnterAnimation">@anim/vuelve_atras</item>
+        <item name="android:activityCloseExitAnimation">@anim/sale_derecha</item>
+    </style>
+
+    <style name="DialogoPremium" parent="ThemeOverlay.Material3.MaterialAlertDialog">
+        <item name="shapeAppearanceOverlay">@style/FormaDialogo</item>
+        <item name="colorSurface">@color/superficie</item>
+        <item name="android:windowAnimationStyle">@style/AnimacionDialogo</item>
+    </style>
+    <style name="FormaDialogo">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">28dp</item>
+    </style>
+    <style name="AnimacionDialogo" parent="@android:style/Animation.Dialog">
+        <item name="android:windowEnterAnimation">@anim/dialogo_entra</item>
+        <item name="android:windowExitAnimation">@anim/dialogo_sale</item>
+    </style>
+    <style name="SnackPremium" parent="Widget.Material3.Snackbar">
+        <item name="shapeAppearance">@style/FormaPildora</item>
+    </style>
+    <style name="FormaPildora">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">16dp</item>
+    </style>
+
+    <!-- Botones redondos de cada cliente (✕ ✓ ➤) -->
     <style name="BotonParada">
-        <item name="android:layout_width">44dp</item>
-        <item name="android:layout_height">44dp</item>
-        <item name="android:gravity">center</item>
-        <item name="android:textSize">22sp</item>
-        <item name="android:background">?attr/selectableItemBackgroundBorderless</item>
+        <item name="android:layout_width">42dp</item>
+        <item name="android:layout_height">42dp</item>
+        <item name="android:layout_marginStart">6dp</item>
+        <item name="android:padding">9dp</item>
+        <item name="android:scaleType">fitCenter</item>
+        <item name="android:stateListAnimator">@animator/presion</item>
     </style>
     <style name="FotoRedonda">
         <item name="cornerFamily">rounded</item>
-        <item name="cornerSize">8dp</item>
+        <item name="cornerSize">12dp</item>
+    </style>
+    <style name="BotonRapido" parent="Widget.Material3.Button.TonalButton">
+        <item name="android:layout_height">52dp</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:letterSpacing">0</item>
+        <item name="cornerRadius">16dp</item>
+        <item name="iconGravity">textStart</item>
+        <item name="iconPadding">6dp</item>
+        <item name="android:stateListAnimator">@animator/presion</item>
     </style>
 </resources>

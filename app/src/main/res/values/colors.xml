@@ -1,0 +1,19 @@
+<resources>
+    <color name="fondo">#F2F3F8</color>
+    <color name="superficie">#FFFFFF</color>
+    <color name="texto">#1C1C1E</color>
+    <color name="texto2">#6E6E73</color>
+    <color name="linea">#E5E5EA</color>
+    <color name="azul">#2F6BFF</color>
+    <color name="violeta">#7B5CFF</color>
+    <color name="verde">#30C463</color>
+    <color name="verdeOscuro">#1E9E4A</color>
+    <color name="verdeSuave">#E8F8EE</color>
+    <color name="rojo">#FF453A</color>
+    <color name="rojoSuave">#FFECEB</color>
+    <color name="naranja">#FF9F0A</color>
+    <color name="morado">#AF52DE</color>
+    <color name="azulSuave">#EAF0FF</color>
+    <color name="vidrio">#D9FFFFFF</color>
+    <color name="vidrioBorde">#80FFFFFF</color>
+</resources>

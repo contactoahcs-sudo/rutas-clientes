@@ -1,5 +1,6 @@
 package com.rutasclientes.app
 
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Intent
@@ -58,7 +59,7 @@ class RutaActivity : AppCompatActivity() {
     private var moviendo: Parada? = null    // negocio cuyo punto se está corrigiendo
     private var filtro: String? = null      // id de etiqueta resaltada (las demás se ven tenues)
     private val esProspectos get() = ruta.id == Almacen.PROSPECTOS
-    private val MORADO = Color.parseColor("#8E24AA")   // cliente que se está ubicando tocando el mapa
+    private val MORADO = Color.parseColor("#AF52DE")   // cliente que se está ubicando tocando el mapa
     private var primerEncuadre = true
     private val adaptador = Adaptador()
     private val ubic by lazy { LocationServices.getFusedLocationProviderClient(this) }
@@ -100,14 +101,23 @@ class RutaActivity : AppCompatActivity() {
         b.toolbar.setNavigationOnClickListener { finish() }
         b.toolbar.inflateMenu(R.menu.ruta)
         b.toolbar.setOnMenuItemClickListener { menu(it.itemId); true }
+        if (r.id == Almacen.PROSPECTOS) listOf(R.id.finalizar, R.id.nuevoDia, R.id.historialRuta).forEach { b.toolbar.menu.findItem(it)?.isVisible = false }
         titulo()
-        reiniciarMarcasDeOtroDia()
+        // Semana nueva: si las marcas son de otro día, se guardan en el historial y la ruta queda en blanco.
+        val reinicio = Almacen.reiniciarSiOtroDia(this, ruta)
+        if (reinicio != null) b.root.postDelayed({
+            Snackbar.make(b.root, "↺ Visitas reiniciadas para hoy · La vez pasada (${Visitas.fecha(reinicio.fecha)}): ✓ ${reinicio.visitados}  ✕ ${reinicio.noVisitados}", Snackbar.LENGTH_LONG)
+                .setAction("Ver semanas") { historialRuta() }.show()
+        }, 600)
 
         b.lista.layoutManager = LinearLayoutManager(this)
         b.lista.adapter = adaptador
         arrastrarParaReordenar()
 
-        b.agregar.setOnClickListener { elegirComoAgregar() }
+        // Agregar puntos con un toque (debajo del mapa)
+        b.btnAqui.setOnClickListener { it.vibrar(); guardarAqui() }
+        b.btnTocar.setOnClickListener { it.vibrar(); alternarTocar() }
+        b.btnBuscar.setOnClickListener { buscarDireccion() }
         b.cancelarMover.setOnClickListener { terminarMover() }
         b.guardarMover.setOnClickListener {
             val p = moviendo; val m = mapa
@@ -116,8 +126,10 @@ class RutaActivity : AppCompatActivity() {
         b.optimizar.setOnClickListener { optimizar() }
         b.siguiente.setOnClickListener {
             val sig = ruta.paradas.firstOrNull { it.estado == Estado.PENDIENTE }
-            if (sig == null) Toast.makeText(this, "¡Ya no quedan clientes pendientes!", Toast.LENGTH_SHORT).show()
-            else navegar(sig)
+            if (sig == null) {
+                if (ruta.visitadas + ruta.noVisitadas > 0) rutaTerminada()
+                else Toast.makeText(this, "Agrega clientes con «Guardar aquí» o «Tocar mapa»", Toast.LENGTH_SHORT).show()
+            } else navegar(sig)
         }
 
         (supportFragmentManager.findFragmentById(R.id.mapa) as SupportMapFragment).getMapAsync { m ->
@@ -128,7 +140,7 @@ class RutaActivity : AppCompatActivity() {
             m.setOnMapClickListener { p ->
                 if (moviendo != null) { m.animateCamera(CameraUpdateFactory.newLatLng(p)); return@setOnMapClickListener }
                 if (!esperandoToque) return@setOnMapClickListener
-                esperandoToque = false; b.ayudaMapa.visibility = View.GONE
+                salirModoTocar()
                 val u = ubicando
                 if (u != null) { ubicando = null; fijarUbicacion(u, p) } else nuevaParadaEn(p)
             }
@@ -154,18 +166,6 @@ class RutaActivity : AppCompatActivity() {
 
     override fun onPause() { super.onPause(); ubic.removeLocationUpdates(callbackUbic) }
     override fun onResume() { super.onResume(); if (tienePermiso() && mapa != null) activarUbicacion() }
-
-    /** Un cliente de varios días marcado otro día aparece pendiente aquí (su historial se conserva). */
-    private fun reiniciarMarcasDeOtroDia() {
-        val hoy = java.text.SimpleDateFormat("yyyyMMdd", Locale.US).format(java.util.Date())
-        var cambio = false
-        ruta.paradas.filter { it.estado != Estado.PENDIENTE && Almacen.rutasDe(this, it).size > 1 }.forEach {
-            if (java.text.SimpleDateFormat("yyyyMMdd", Locale.US).format(java.util.Date(it.marcadaEn)) != hoy) {
-                it.estado = Estado.PENDIENTE; it.marcadaEn = 0; cambio = true
-            }
-        }
-        if (cambio) Almacen.guardar(this)
-    }
 
     private fun titulo() {
         if (esProspectos) { b.toolbar.title = "★ Prospectos por convencer"; return }
@@ -195,10 +195,20 @@ class RutaActivity : AppCompatActivity() {
     private fun pintar() {
         adaptador.notifyDataSetChanged()
         val total = ruta.paradas.size
-        if (esProspectos) b.conteo.text = "★ PROSPECTOS ($total)   ✓ = \"pasé hoy\"   ·   Mantén presionado → Ya es cliente" else
-        b.conteo.text = "PARADAS ($total)   ✓ ${ruta.visitadas}   ✕ ${ruta.noVisitadas}   Faltan ${ruta.pendientes}" +
-            (if (ruta.sinUbicar > 0) "   📍 Sin ubicar ${ruta.sinUbicar}" else "") +
-            if (total > 0) "   ·  ${"%.1f".format(Optimizador.longitudKm(ruta.paradas, null))} km" else ""
+        if (esProspectos) {
+            b.conteo.text = "★ $total prospectos  ·  ✓ = pasé hoy  ·  mantén presionado → ya es cliente"
+            b.avance.visibility = View.GONE
+        } else {
+            b.conteo.text = resumenColores(total)
+            b.avance.visibility = if (total > 0) View.VISIBLE else View.GONE
+            b.avance.max = maxOf(1, total)
+            b.avance.setProgressCompat(ruta.visitadas + ruta.noVisitadas, true)
+        }
+        val terminada = !esProspectos && total > 0 && ruta.pendientes == 0
+        b.siguiente.text = if (terminada) "Finalizar ruta" else "Ir a la siguiente"
+        b.siguiente.setIconResource(if (terminada) R.drawable.ic_bandera else R.drawable.ic_navegar)
+        b.siguiente.backgroundTintList = android.content.res.ColorStateList.valueOf(
+            ContextCompat.getColor(this, if (terminada) R.color.verde else R.color.texto))
         val m = mapa ?: return
         m.clear()
         // Prospectos (tiendas por convencer) en morado en el mapa de cada ruta
@@ -227,19 +237,45 @@ class RutaActivity : AppCompatActivity() {
     }
 
     private fun color(e: Estado) = when (e) {
-        Estado.PENDIENTE -> Color.parseColor("#1E88E5")
-        Estado.VISITADA -> Color.parseColor("#43A047")
-        Estado.NO_VISITADA -> Color.parseColor("#E53935")
+        Estado.PENDIENTE -> Color.parseColor("#2F6BFF")
+        Estado.VISITADA -> Color.parseColor("#30C463")
+        Estado.NO_VISITADA -> Color.parseColor("#FF453A")
+    }
+
+    /** "36 paradas  ✓ 12  ✕ 1  faltan 23  · 18.4 km" con cada número en su color. */
+    private fun resumenColores(total: Int): CharSequence {
+        val sb = android.text.SpannableStringBuilder()
+        fun parte(t: String, c: Int? = null, negrita: Boolean = false) {
+            val ini = sb.length; sb.append(t)
+            if (c != null) sb.setSpan(android.text.style.ForegroundColorSpan(c), ini, sb.length, 0)
+            if (negrita) sb.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), ini, sb.length, 0)
+        }
+        parte("$total paradas", negrita = true)
+        parte("   ✓ ${ruta.visitadas}", color(Estado.VISITADA), true)
+        parte("   ✕ ${ruta.noVisitadas}", color(Estado.NO_VISITADA), true)
+        parte("   faltan ${ruta.pendientes}", color(Estado.PENDIENTE), true)
+        if (ruta.sinUbicar > 0) parte("   📍 sin ubicar ${ruta.sinUbicar}", Color.parseColor("#FF9F0A"))
+        if (total > 0) parte("   ·  ${"%.1f".format(Optimizador.longitudKm(ruta.paradas, null))} km", Color.parseColor("#6E6E73"))
+        return sb
+    }
+
+    private fun View.vibrar() = performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
+
+    /** Animación "pop" del número cuando cambia de color. */
+    private fun View.pop() {
+        animate().cancel(); scaleX = 0.6f; scaleY = 0.6f
+        animate().scaleX(1f).scaleY(1f).setDuration(420).setInterpolator(android.view.animation.OvershootInterpolator(3f)).start()
     }
 
     private fun icono(n: Int, e: Estado, prospecto: Boolean = false): BitmapDescriptor {
         val d = resources.displayMetrics.density
-        val s = (34 * d).toInt()
+        val s = (38 * d).toInt()
         val bmp = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
-        p.color = Color.WHITE; c.drawCircle(s / 2f, s / 2f, s / 2f, p)
-        p.color = if (prospecto) MORADO else color(e); c.drawCircle(s / 2f, s / 2f, s / 2f - 2 * d, p)
+        p.color = Color.argb(60, 0, 0, 0); c.drawCircle(s / 2f, s / 2f + d, s / 2f - d, p)      // sombra
+        p.color = Color.WHITE; c.drawCircle(s / 2f, s / 2f, s / 2f - 2 * d, p)
+        p.color = if (prospecto) MORADO else color(e); c.drawCircle(s / 2f, s / 2f, s / 2f - 4.5f * d, p)
         p.color = Color.WHITE; p.textSize = (if (n > 99) 11 else 14) * d; p.textAlign = Paint.Align.CENTER; p.isFakeBoldText = true
         c.drawText(if (prospecto && n == 0) "★" else n.toString(), s / 2f, s / 2f - (p.descent() + p.ascent()) / 2, p)
         return BitmapDescriptorFactory.fromBitmap(bmp)
@@ -251,9 +287,37 @@ class RutaActivity : AppCompatActivity() {
         override fun getItemCount() = ruta.paradas.size
         override fun onBindViewHolder(h: VH, i: Int) {
             val p = ruta.paradas[i]
+            // El número NO cambia al marcar: solo cambia el color (azul → verde ✓ / rojo ✕)
             h.v.numero.text = (i + 1).toString()
-            h.v.numero.background.mutate().setTint(if (esProspectos) MORADO else color(p.estado))
+            val col = if (esProspectos) MORADO else color(p.estado)
+            h.v.numero.background.mutate().setTint(col)
             h.v.no.visibility = if (esProspectos) View.GONE else View.VISIBLE
+            val marcada = !esProspectos && p.estado != Estado.PENDIENTE
+            h.v.palomita.visibility = if (marcada) View.VISIBLE else View.GONE
+            if (marcada) {
+                h.v.palomita.setImageResource(if (p.estado == Estado.VISITADA) R.drawable.ic_check else R.drawable.ic_cerrar)
+                h.v.palomita.background.mutate().setTint(if (p.estado == Estado.VISITADA) Color.parseColor("#1E9E4A") else Color.parseColor("#C62828"))
+            }
+            h.v.tarjeta.setCardBackgroundColor(when {
+                esProspectos -> Color.WHITE
+                p.estado == Estado.VISITADA -> Color.parseColor("#E8F8EE")
+                p.estado == Estado.NO_VISITADA -> Color.parseColor("#FFECEB")
+                else -> Color.WHITE
+            })
+            h.v.estadoTexto.visibility = if (marcada) View.VISIBLE else View.GONE
+            if (marcada) {
+                val hora = java.text.SimpleDateFormat("HH:mm", Locale.US).format(java.util.Date(p.marcadaEn))
+                h.v.estadoTexto.text = if (p.estado == Estado.VISITADA) "✓ Visitado · $hora" else "✕ Sin visita · $hora"
+                h.v.estadoTexto.setTextColor(if (p.estado == Estado.VISITADA) Color.parseColor("#1E9E4A") else Color.parseColor("#C62828"))
+            }
+            // Botón ✓ / ✕ relleno cuando está marcado
+            fun boton(v: android.widget.ImageView, activo: Boolean, c: Int) {
+                v.background.mutate().setTint(if (activo) c else Color.parseColor("#F2F3F8"))
+                v.setColorFilter(if (activo) Color.WHITE else c)
+            }
+            boton(h.v.si, !esProspectos && p.estado == Estado.VISITADA, color(Estado.VISITADA))
+            boton(h.v.no, p.estado == Estado.NO_VISITADA, color(Estado.NO_VISITADA))
+            if (p.id == recienMarcado) { recienMarcado = null; h.v.numero.pop(); h.v.palomita.pop() }
             Etiquetas.pintarEn(this@RutaActivity, h.v.etiquetas, p)
             val mini = Fotos.cargar(this@RutaActivity, p.id, 120)
             h.v.foto.setImageBitmap(mini)
@@ -267,11 +331,10 @@ class RutaActivity : AppCompatActivity() {
                 (if (!esProspectos) Visitas.ultima(p)?.let { "🔁 ${it.resumen()} · " } ?: "" else "") +
                 listOf(p.direccion, p.telefono, p.nota).filter { it.isNotBlank() }.joinToString(" · ")
             h.v.detalle.visibility = if (h.v.detalle.text.isBlank()) View.GONE else View.VISIBLE
-            h.v.root.alpha = if (filtro != null && filtro !in p.etiquetas) 0.25f
-                else if (p.estado == Estado.PENDIENTE || esProspectos) 1f else 0.6f
+            h.v.root.alpha = if (filtro != null && filtro !in p.etiquetas) 0.3f else 1f
             h.v.etiquetas.setOnClickListener { Etiquetas.elegir(this@RutaActivity, p) { Almacen.guardar(this@RutaActivity); pintar() } }
-            h.v.si.setOnClickListener { if (esProspectos) paseHoy(p) else marcar(p, Estado.VISITADA) }
-            h.v.no.setOnClickListener { marcar(p, Estado.NO_VISITADA) }
+            h.v.si.setOnClickListener { it.vibrar(); if (esProspectos) paseHoy(p) else marcar(p, Estado.VISITADA) }
+            h.v.no.setOnClickListener { it.vibrar(); marcar(p, Estado.NO_VISITADA) }
             h.v.ir.setOnClickListener { navegar(p) }
             h.v.root.setOnClickListener {
                 if (p.ubicada) mapa?.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(p.lat, p.lng), 17f))
@@ -298,7 +361,7 @@ class RutaActivity : AppCompatActivity() {
         val ops = arrayOf("✓ Pasé hoy (visitas: ${p.visitas})", "✅ Ya es cliente de esta ruta", "➤ Ir",
             if (tieneFoto) "🖼 Ver foto de la fachada" else "📷 Tomar foto de la fachada",
             "✏️ Editar nombre, dirección y datos", "📍 Mover el punto / corregir ubicación")
-        AlertDialog.Builder(this).setTitle("★ ${p.nombre}").setItems(ops) { _, w ->
+        MaterialAlertDialogBuilder(this).setTitle("★ ${p.nombre}").setItems(ops) { _, w ->
             when (w) {
                 0 -> paseHoy(p)
                 1 -> {
@@ -318,7 +381,7 @@ class RutaActivity : AppCompatActivity() {
         val rutas = Almacen.rutasDelDia(this)
         if (rutas.isEmpty()) { Toast.makeText(this, "Primero crea una ruta", Toast.LENGTH_SHORT).show(); return }
         val nombres = rutas.map { it.nombre + if (it.dia > 0) " / ${Ruta.DIAS[it.dia]}" else "" }.toTypedArray()
-        AlertDialog.Builder(this).setTitle("¿A qué ruta pasa ${p.nombre}?").setItems(nombres) { _, w ->
+        MaterialAlertDialogBuilder(this).setTitle("¿A qué ruta pasa ${p.nombre}?").setItems(nombres) { _, w ->
             Almacen.hacerCliente(this, p, rutas[w]); pintar()
             Toast.makeText(this, "¡${p.nombre} ya es cliente de la ruta ${rutas[w].nombre}!", Toast.LENGTH_LONG).show()
         }.show()
@@ -341,7 +404,7 @@ class RutaActivity : AppCompatActivity() {
         aplicarMarca(p, e)
         Snackbar.make(b.root, "✕ ${p.nombre} sin visita", Snackbar.LENGTH_LONG).setAction("Agregar motivo") {
             val et = EditText(this).apply { hint = "Cerrado, no estaba el encargado…"; setPadding(48, 32, 48, 32) }
-            AlertDialog.Builder(this).setTitle("Motivo").setView(et).setPositiveButton("Guardar") { _, _ ->
+            MaterialAlertDialogBuilder(this).setTitle("Motivo").setView(et).setPositiveButton("Guardar") { _, _ ->
                 val i = p.historial.size - 1
                 if (i >= 0) p.historial[i] = p.historial[i].copy(comentario = et.text.toString().trim())
                 Almacen.guardar(this); pintar()
@@ -349,11 +412,50 @@ class RutaActivity : AppCompatActivity() {
         }.show()
     }
 
+    private var recienMarcado: String? = null
+
     private fun aplicarMarca(p: Parada, e: Estado) {
         p.estado = e; p.marcadaEn = System.currentTimeMillis()
+        recienMarcado = p.id
         Almacen.guardar(this); pintar()
-        if (ruta.pendientes == 0 && ruta.paradas.isNotEmpty())
-            Snackbar.make(b.root, "¡Ruta terminada! ✓ ${ruta.visitadas} visitados, ✕ ${ruta.noVisitadas} sin visita", Snackbar.LENGTH_LONG).show()
+        if (ruta.pendientes == 0 && ruta.paradas.isNotEmpty()) { b.root.postDelayed({ rutaTerminada() }, 450); return }
+        // Deja a la vista el siguiente pendiente (los números no se mueven)
+        val sig = ruta.paradas.indexOfFirst { it.estado == Estado.PENDIENTE }
+        if (sig >= 0) (b.lista.layoutManager as LinearLayoutManager).let { lm ->
+            if (sig > lm.findLastCompletelyVisibleItemPosition() || sig < lm.findFirstVisibleItemPosition()) b.lista.smoothScrollToPosition(sig)
+        }
+    }
+
+    /** Todos marcados: ofrece finalizar (guarda el resumen y deja la ruta en blanco para la próxima semana). */
+    private fun rutaTerminada() {
+        if (isFinishing) return
+        MaterialAlertDialogBuilder(this).setTitle("🏁 ¡Ruta terminada!")
+            .setMessage("✓ ${ruta.visitadas} visitados   ✕ ${ruta.noVisitadas} sin visita\n\n" +
+                "¿Finalizar? Se guarda el resumen de hoy y las marcas se reinician para la próxima " +
+                (if (ruta.dia > 0) Ruta.DIAS[ruta.dia].lowercase(Locale("es", "MX")) else "vez") + ".\n\n" +
+                "Si lo dejas para después, se reinicia solo la próxima vez que abras la ruta otro día.")
+            .setPositiveButton("Finalizar y reiniciar") { _, _ -> finalizarRuta() }
+            .setNegativeButton("Dejar en verde hoy", null).show()
+    }
+
+    private fun finalizarRuta() {
+        val r = Almacen.finalizar(this, ruta)
+        primerEncuadre = false; pintar()
+        b.lista.scheduleLayoutAnimation(); b.lista.scrollToPosition(0)
+        Snackbar.make(b.root, "🏁 Ruta finalizada" + (r?.let { " · ✓ ${it.visitados}  ✕ ${it.noVisitados}. Lista para la próxima semana." } ?: ""), Snackbar.LENGTH_LONG)
+            .setAction("Ver semanas") { historialRuta() }.show()
+    }
+
+    /** Historial de la ruta semana a semana. */
+    private fun historialRuta() {
+        val fmt = java.text.SimpleDateFormat("EEE d MMM yyyy", Locale("es", "MX"))
+        val texto = if (ruta.recorridos.isEmpty()) "Aún no hay semanas guardadas.\nAl finalizar la ruta (o al abrirla otro día) se guarda el resumen aquí."
+            else ruta.recorridos.asReversed().joinToString("\n") { r ->
+                val pct = if (r.total > 0) r.visitados * 100 / r.total else 0
+                "${fmt.format(java.util.Date(r.fecha))}\n   ✓ ${r.visitados}   ✕ ${r.noVisitados}   sin marcar ${r.pendientes}   ($pct%)\n"
+            }
+        MaterialAlertDialogBuilder(this).setTitle("📊 ${ruta.nombre}: semanas anteriores").setMessage(texto)
+            .setPositiveButton("Cerrar", null).show()
     }
 
     private fun arrastrarParaReordenar() {
@@ -380,7 +482,7 @@ class RutaActivity : AppCompatActivity() {
 
     private fun pedirFoto(p: Parada) {
         fotoPara = p.id
-        AlertDialog.Builder(this).setTitle("📷 Fachada de ${p.nombre}")
+        MaterialAlertDialogBuilder(this).setTitle("📷 Fachada de ${p.nombre}")
             .setItems(arrayOf("Tomar foto con la cámara", "Elegir de la galería")) { _, w ->
                 if (w == 0) {
                     val dir = java.io.File(cacheDir, "camara").apply { mkdirs() }
@@ -409,7 +511,7 @@ class RutaActivity : AppCompatActivity() {
         val img = android.widget.ImageView(this).apply {
             setImageBitmap(bmp); adjustViewBounds = true; scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
         }
-        AlertDialog.Builder(this).setTitle(p.nombre).setView(img)
+        MaterialAlertDialogBuilder(this).setTitle(p.nombre).setView(img)
             .setPositiveButton("Cerrar", null)
             .setNeutralButton("Cambiar foto") { _, _ -> pedirFoto(p) }
             .setNegativeButton("Quitar") { _, _ -> Fotos.borrar(this, p.id); pintar() }
@@ -448,7 +550,7 @@ class RutaActivity : AppCompatActivity() {
     }
 
     private fun preguntarUbicacion(p: Parada) {
-        AlertDialog.Builder(this).setTitle("📍 Ubicación de ${p.nombre}")
+        MaterialAlertDialogBuilder(this).setTitle("📍 Ubicación de ${p.nombre}")
             .setItems(arrayOf("✋ Mover el punto arrastrando el mapa (preciso)", "📍 Estoy aquí (usar mi GPS)", "👆 Tocar el lugar en el mapa")) { _, w ->
                 when (w) {
                     0 -> empezarMover(p)
@@ -456,7 +558,7 @@ class RutaActivity : AppCompatActivity() {
                         if (pos == null) Toast.makeText(this, "Todavía no tengo tu ubicación. Revisa el GPS.", Toast.LENGTH_LONG).show()
                         else { fijarUbicacion(p, pos); ofrecerDireccion(p, pos) }
                     }
-                    else -> { ubicando = p; esperandoToque = true; b.ayudaMapa.visibility = View.VISIBLE }
+                    else -> { entrarModoTocar(p) }
                 }
             }.setNegativeButton("Cancelar", null).show()
     }
@@ -469,14 +571,14 @@ class RutaActivity : AppCompatActivity() {
         m.animateCamera(CameraUpdateFactory.newLatLngZoom(inicio, 18f))
         b.textoMover.text = "Mueve el mapa con el dedo hasta que el 📍 quede sobre ${p.nombre}.\nPuedes acercar con dos dedos o tocar un lugar para saltar ahí."
         b.mira.visibility = View.VISIBLE; b.barraMover.visibility = View.VISIBLE
-        b.optimizar.isEnabled = false; b.agregar.isEnabled = false
+        b.optimizar.isEnabled = false; b.rapido.visibility = View.GONE; salirModoTocar()
         pintar()
     }
 
     private fun terminarMover() {
         moviendo = null
         b.mira.visibility = View.GONE; b.barraMover.visibility = View.GONE
-        b.optimizar.isEnabled = true; b.agregar.isEnabled = true
+        b.optimizar.isEnabled = true; b.rapido.visibility = View.VISIBLE
         pintar()
     }
 
@@ -488,7 +590,7 @@ class RutaActivity : AppCompatActivity() {
                 runCatching { Geocoder(this@RutaActivity, Locale("es", "MX")).getFromLocation(pos.latitude, pos.longitude, 1)?.firstOrNull()?.getAddressLine(0) }.getOrNull()
             }?.replace(Regex(",\\s*(Ver\\.|Veracruz).*$"), "") ?: return@launch
             if (dir == p.direccion) return@launch
-            AlertDialog.Builder(this@RutaActivity).setTitle("¿Actualizar la dirección?")
+            MaterialAlertDialogBuilder(this@RutaActivity).setTitle("¿Actualizar la dirección?")
                 .setMessage("Antes: ${p.direccion.ifBlank { "(sin dirección)" }}\n\nNueva: $dir")
                 .setPositiveButton("Actualizar") { _, _ -> p.direccion = dir; Almacen.guardar(this@RutaActivity); pintar() }
                 .setNegativeButton("Dejar como está", null).show()
@@ -536,24 +638,38 @@ class RutaActivity : AppCompatActivity() {
     }
 
     // ---------------- agregar / editar ----------------
-    private fun elegirComoAgregar() {
-        val opciones = arrayOf("📍 Aquí donde estoy", "👆 Tocar el lugar en el mapa", "🔎 Buscar por dirección")
-        AlertDialog.Builder(this).setTitle("Agregar cliente").setItems(opciones) { _, w ->
-            when (w) {
-                0 -> conUbicacionActual { p ->
-                    if (p == null) Toast.makeText(this, "Todavía no tengo tu ubicación. Revisa que el GPS esté prendido.", Toast.LENGTH_LONG).show()
-                    else nuevaParadaEn(p)
-                }
-                1 -> { esperandoToque = true; b.ayudaMapa.visibility = View.VISIBLE }
-                2 -> buscarDireccion()
-            }
-        }.show()
+    /** "Guardar aquí": un toque guarda el punto con el GPS y solo pide el nombre. */
+    private fun guardarAqui() {
+        b.btnAqui.isEnabled = false; b.btnAqui.text = "Ubicando…"
+        conUbicacionActual { p ->
+            b.btnAqui.isEnabled = true; b.btnAqui.text = "Guardar aquí"
+            if (p == null) Toast.makeText(this, "Todavía no tengo tu ubicación. Revisa que el GPS esté prendido.", Toast.LENGTH_LONG).show()
+            else { mapa?.animateCamera(CameraUpdateFactory.newLatLngZoom(p, 17f)); nuevaParadaEn(p) }
+        }
+    }
+
+    private fun alternarTocar() { if (esperandoToque) salirModoTocar() else entrarModoTocar(null) }
+
+    /** Modo tocar: el siguiente toque en el mapa guarda el punto (o ubica al cliente [p]). */
+    private fun entrarModoTocar(p: Parada?) {
+        ubicando = p; esperandoToque = true
+        b.ayudaMapa.text = if (p != null) "👆 Toca en el mapa dónde está ${p.nombre}" else "👆 Toca el mapa donde está el negocio"
+        b.ayudaMapa.alpha = 0f; b.ayudaMapa.translationY = -20f; b.ayudaMapa.visibility = View.VISIBLE
+        b.ayudaMapa.animate().alpha(1f).translationY(0f).setDuration(250).start()
+        b.btnTocar.text = "Cancelar"; b.btnTocar.setIconResource(R.drawable.ic_cerrar)
+    }
+
+    private fun salirModoTocar() {
+        esperandoToque = false
+        if (b.ayudaMapa.visibility == View.VISIBLE)
+            b.ayudaMapa.animate().alpha(0f).setDuration(180).withEndAction { b.ayudaMapa.visibility = View.GONE }.start()
+        b.btnTocar.text = "Tocar mapa"; b.btnTocar.setIconResource(R.drawable.ic_tocar)
     }
 
     @Suppress("DEPRECATION")
     private fun buscarDireccion() {
         val et = EditText(this).apply { hint = "Calle y número, colonia"; setPadding(48, 32, 48, 32) }
-        AlertDialog.Builder(this).setTitle("Buscar dirección").setView(et)
+        MaterialAlertDialogBuilder(this).setTitle("Buscar dirección").setView(et)
             .setPositiveButton("Buscar") { _, _ ->
                 val q = et.text.toString().trim()
                 if (q.isBlank()) return@setPositiveButton
@@ -593,7 +709,7 @@ class RutaActivity : AppCompatActivity() {
         if (esNueva && !esProspectos) rCliente.text = "Cliente de esta ruta (#${ruta.paradas.size + 1})"
         tipo.check(if (esProspectos) R.id.tipoProspecto else R.id.tipoCliente)
         if (!esNueva || esProspectos) tipo.visibility = View.GONE
-        AlertDialog.Builder(this).setTitle(if (esNueva) (if (esProspectos) "Nuevo prospecto" else "Agregar punto") else "Editar")
+        val dlg = MaterialAlertDialogBuilder(this).setTitle(if (esNueva) (if (esProspectos) "Nuevo prospecto" else "📍 Nuevo punto") else "Editar")
             .setView(v)
             .setPositiveButton("Guardar") { _, _ ->
                 val comoProspecto = tipo.checkedRadioButtonId == R.id.tipoProspecto
@@ -608,6 +724,11 @@ class RutaActivity : AppCompatActivity() {
                     Snackbar.LENGTH_LONG).setAction("📷 Foto fachada") { pedirFoto(p) }.show()
             }
             .setNegativeButton("Cancelar", null).show()
+        // Listo para escribir el nombre de una vez
+        if (esNueva) {
+            nom.requestFocus()
+            dlg.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
+        }
     }
 
     private fun opcionesParada(p: Parada) {
@@ -615,7 +736,7 @@ class RutaActivity : AppCompatActivity() {
         val base = arrayOf("✏️ Editar nombre, dirección y datos", "📍 Mover el punto / corregir ubicación", "Cambiar número (orden)", "Llamar", "Eliminar",
             if (Fotos.tiene(this, p.id)) "🖼 Foto de la fachada" else "📷 Tomar foto de la fachada", "🏷 Etiquetas", "📋 Historial de visitas", "📅 Días de visita (frecuencia)")
         val ops = if (esProspectos) base + "✅ Ya es cliente → pasar a una ruta" else base + "★ Regresar a prospecto"
-        AlertDialog.Builder(this).setTitle("${i + 1}. ${p.nombre}").setItems(ops) { _, w ->
+        MaterialAlertDialogBuilder(this).setTitle("${i + 1}. ${p.nombre}").setItems(ops) { _, w ->
             when (w) {
                 5 -> if (Fotos.tiene(this, p.id)) verFoto(p) else pedirFoto(p)
                 6 -> Etiquetas.elegir(this, p) { Almacen.guardar(this); pintar() }
@@ -630,7 +751,7 @@ class RutaActivity : AppCompatActivity() {
                 2 -> cambiarNumero(p)
                 3 -> if (p.telefono.isNotBlank()) startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:${p.telefono}")))
                      else Toast.makeText(this, "Este cliente no tiene teléfono", Toast.LENGTH_SHORT).show()
-                4 -> AlertDialog.Builder(this).setMessage("¿Eliminar ${p.nombre}?")
+                4 -> MaterialAlertDialogBuilder(this).setMessage("¿Eliminar ${p.nombre}?")
                     .setPositiveButton("Eliminar") { _, _ ->
                         ruta.paradas.remove(p)
                         if (Almacen.rutas(this).none { r -> r.paradas.any { it.id == p.id } }) Fotos.borrar(this, p.id)
@@ -647,7 +768,7 @@ class RutaActivity : AppCompatActivity() {
         val nombres = Ruta.DIAS.drop(1).toTypedArray()          // Lunes..Domingo (índice 0 = lunes)
         val actuales = Almacen.diasDe(this, p).toSet()
         val marcados = BooleanArray(7) { (it + 1) in actuales || (it + 1) == ruta.dia }
-        AlertDialog.Builder(this).setTitle("📅 ¿Qué días visitas a ${p.nombre}?")
+        MaterialAlertDialogBuilder(this).setTitle("📅 ¿Qué días visitas a ${p.nombre}?")
             .setMultiChoiceItems(nombres, marcados) { d, i, on ->
                 if ((i + 1) == ruta.dia && !on) {    // el día de esta ruta no se quita aquí
                     marcados[i] = true; (d as AlertDialog).listView.setItemChecked(i, true)
@@ -675,7 +796,7 @@ class RutaActivity : AppCompatActivity() {
             inputType = android.text.InputType.TYPE_CLASS_NUMBER
             setText((ruta.paradas.indexOf(p) + 1).toString()); setPadding(48, 32, 48, 32)
         }
-        AlertDialog.Builder(this).setTitle("Nuevo número para ${p.nombre}").setView(et)
+        MaterialAlertDialogBuilder(this).setTitle("Nuevo número para ${p.nombre}").setView(et)
             .setPositiveButton("Mover") { _, _ ->
                 val n = (et.text.toString().toIntOrNull() ?: return@setPositiveButton).coerceIn(1, ruta.paradas.size)
                 ruta.paradas.remove(p); ruta.paradas.add(n - 1, p); Almacen.guardar(this); pintar()
@@ -685,16 +806,22 @@ class RutaActivity : AppCompatActivity() {
     // ---------------- menú ----------------
     private fun menu(id: Int) {
         when (id) {
-            R.id.nuevoDia -> AlertDialog.Builder(this)
-                .setMessage("¿Empezar de nuevo? Se quitan las marcas ✓ y ✕, los clientes y su orden se quedan.")
-                .setPositiveButton("Sí") { _, _ ->
-                    ruta.paradas.forEach { it.estado = Estado.PENDIENTE; it.marcadaEn = 0 }; Almacen.guardar(this); pintar()
-                }.setNegativeButton("Cancelar", null).show()
+            R.id.nuevoDia -> MaterialAlertDialogBuilder(this).setTitle("↺ Reiniciar visitas")
+                .setMessage("Se quitan las marcas ✓ y ✕ (sin guardar resumen). Los clientes, sus números y su historial se quedan.\n\nPara guardar el resumen de hoy usa «Finalizar ruta».")
+                .setPositiveButton("Reiniciar") { _, _ -> Almacen.reiniciar(this, ruta); pintar(); b.lista.scheduleLayoutAnimation() }
+                .setNegativeButton("Cancelar", null).show()
+            R.id.finalizar -> if (esProspectos) Unit else if (ruta.visitadas + ruta.noVisitadas == 0)
+                Toast.makeText(this, "Aún no hay visitas marcadas hoy", Toast.LENGTH_SHORT).show()
+                else MaterialAlertDialogBuilder(this).setTitle("🏁 Finalizar ruta")
+                    .setMessage("✓ ${ruta.visitadas} visitados   ✕ ${ruta.noVisitadas} sin visita   faltan ${ruta.pendientes}\n\nSe guarda el resumen de hoy y la ruta queda en blanco para la próxima semana.")
+                    .setPositiveButton("Finalizar") { _, _ -> finalizarRuta() }
+                    .setNegativeButton("Cancelar", null).show()
+            R.id.historialRuta -> historialRuta()
             R.id.compartir -> compartir()
             R.id.filtrar -> {
                 val es = Etiquetas.todas(this)
                 val nombres = (listOf("Todas (sin resaltar)") + es.map { "● ${it.texto} (${ruta.paradas.count { p -> it.id in p.etiquetas }})" }).toTypedArray()
-                AlertDialog.Builder(this).setTitle("Resaltar clientes con…").setItems(nombres) { _, w ->
+                MaterialAlertDialogBuilder(this).setTitle("Resaltar clientes con…").setItems(nombres) { _, w ->
                     filtro = if (w == 0) null else es[w - 1].id
                     b.toolbar.subtitle = filtro?.let { id -> "🏷 " + es.first { it.id == id }.texto }
                     pintar()
@@ -704,16 +831,16 @@ class RutaActivity : AppCompatActivity() {
             R.id.exportar -> exportar.launch("ruta-${ruta.nombre}-${Ruta.DIAS[ruta.dia]}.csv".replace(Regex("[^\\w.\\-]+"), "_"))
             R.id.renombrar -> {
                 val et = EditText(this).apply { setText(ruta.nombre); setPadding(48, 32, 48, 32) }
-                AlertDialog.Builder(this).setTitle("Nombre de la ruta").setView(et)
+                MaterialAlertDialogBuilder(this).setTitle("Nombre de la ruta").setView(et)
                     .setPositiveButton("Siguiente") { _, _ ->
                         ruta.nombre = et.text.toString().trim().ifBlank { ruta.nombre }
-                        AlertDialog.Builder(this).setTitle("Día").setItems(Ruta.DIAS.toTypedArray()) { _, d ->
+                        MaterialAlertDialogBuilder(this).setTitle("Día").setItems(Ruta.DIAS.toTypedArray()) { _, d ->
                             ruta.dia = d; Almacen.guardar(this); titulo()
                         }.show()
                         Almacen.guardar(this); titulo()
                     }.setNegativeButton("Cancelar", null).show()
             }
-            R.id.eliminar -> AlertDialog.Builder(this).setMessage("¿Eliminar la ruta ${ruta.nombre} con sus ${ruta.paradas.size} clientes?")
+            R.id.eliminar -> MaterialAlertDialogBuilder(this).setMessage("¿Eliminar la ruta ${ruta.nombre} con sus ${ruta.paradas.size} clientes?")
                 .setPositiveButton("Eliminar") { _, _ -> Almacen.rutas(this).remove(ruta); Almacen.guardar(this); finish() }
                 .setNegativeButton("Cancelar", null).show()
         }
@@ -743,7 +870,7 @@ class RutaActivity : AppCompatActivity() {
         }
         val filas = Archivos.leer(texto, nombreArchivo)
         if (filas.isEmpty()) { Toast.makeText(this, "No encontré clientes en ese archivo", Toast.LENGTH_LONG).show(); return }
-        AlertDialog.Builder(this).setTitle("Importar ${filas.size} clientes")
+        MaterialAlertDialogBuilder(this).setTitle("Importar ${filas.size} clientes")
             .setMessage("¿Agregarlos al final de esta ruta o reemplazar los que ya tiene?")
             .setPositiveButton("Agregar") { _, _ -> procesarImport(filas, false) }
             .setNeutralButton("Reemplazar") { _, _ -> procesarImport(filas, true) }
@@ -760,7 +887,7 @@ class RutaActivity : AppCompatActivity() {
             Almacen.guardar(this@RutaActivity); pintar()
             val msg = "Se agregaron ${todas.size} clientes." + if (sinUbicar.isNotEmpty())
                 "\n\n${sinUbicar.size} quedaron SIN UBICAR. Cuando llegues a cada uno toca su nombre → \"Estoy aquí\" y queda guardado con tu GPS exacto:\n• " + sinUbicar.joinToString("\n• ") else ""
-            AlertDialog.Builder(this@RutaActivity).setTitle("Importación").setMessage(msg).setPositiveButton("OK", null).show()
+            MaterialAlertDialogBuilder(this@RutaActivity).setTitle("Importación").setMessage(msg).setPositiveButton("OK", null).show()
         }
     }
 }

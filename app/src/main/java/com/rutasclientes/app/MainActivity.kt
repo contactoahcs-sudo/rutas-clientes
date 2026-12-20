@@ -1,5 +1,6 @@
 package com.rutasclientes.app
 
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -55,8 +56,20 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         b = ActivityMainBinding.inflate(layoutInflater)
         setContentView(b.root)
+        // Pantalla completa: el degradado de la cabecera llega hasta arriba (bajo la hora y batería)
+        androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(b.root) { _, ins ->
+            val sb = ins.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+            b.cabecera.setPadding(0, sb.top, 0, b.cabecera.paddingBottom)
+            b.lista.setPadding(0, b.lista.paddingTop, 0, (110 * resources.displayMetrics.density).toInt() + sb.bottom)
+            (b.nueva.layoutParams as android.view.ViewGroup.MarginLayoutParams).bottomMargin = (20 * resources.displayMetrics.density).toInt() + sb.bottom
+            ins
+        }
+        b.toolbar.title = ""
         b.toolbar.subtitle = "v${BuildConfig.VERSION_NAME}"
         b.toolbar.inflateMenu(R.menu.main)
+        b.toolbar.overflowIcon?.setTint(android.graphics.Color.WHITE)
+        b.fecha.text = SimpleDateFormat("EEEE d 'de' MMMM", Locale("es", "MX")).format(Date())
         b.toolbar.setOnMenuItemClickListener {
             when (it.itemId) {
                 R.id.respaldo -> guardarRespaldo.launch("mis-rutas-" + SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()) + ".json")
@@ -105,7 +118,7 @@ class MainActivity : AppCompatActivity() {
     private fun preguntarRecibir(r: Ruta) {
         val nombre = if (r.id == Almacen.PROSPECTOS) "★ Prospectos" else r.nombre + if (r.dia > 0) " / ${Ruta.DIAS[r.dia]}" else ""
         val yaExiste = Almacen.ruta(this, r.id) != null && r.id != Almacen.PROSPECTOS
-        val d = AlertDialog.Builder(this).setTitle("Ruta recibida")
+        val d = MaterialAlertDialogBuilder(this).setTitle("Ruta recibida")
             .setMessage("$nombre\n${r.paradas.size} clientes." + if (yaExiste) "\n\nYa tienes esta ruta. ¿Reemplazarla o guardar una copia?" else "")
             .setPositiveButton(if (yaExiste) "Reemplazar" else "Guardar") { _, _ -> guardarRecibida(r, false) }
             .setNegativeButton("Cancelar", null)
@@ -124,16 +137,40 @@ class MainActivity : AppCompatActivity() {
     /** 1 = lunes … 7 = domingo */
     private fun diaHoy(): Int = ((Calendar.getInstance().get(Calendar.DAY_OF_WEEK) + 5) % 7) + 1
 
+    private var primeraVez = true
+
     private fun refrescar() {
         val hoy = diaHoy()
+        Almacen.reiniciarTodasSiOtroDia(this)          // rutas de otra semana quedan en blanco para hoy
         val prosp = Almacen.prospectos(this)
-        val rutas = listOf(prosp) + Almacen.rutasDelDia(this).sortedWith(compareBy({ if (it.dia == hoy) 0 else 1 }, { if (it.dia == 0) 9 else it.dia }, { it.nombre }))
-        val deHoy = rutas.firstOrNull { it.dia == hoy }
-        b.hoy.text = if (deHoy != null) "Hoy es ${Ruta.DIAS[hoy]}: te toca la ruta ${deHoy.nombre} (${deHoy.paradas.size} clientes)"
-        else "Hoy es ${Ruta.DIAS[hoy]}"
+        val rutas = Almacen.rutasDelDia(this).sortedWith(compareBy({ if (it.dia == hoy) 0 else 1 }, { if (it.dia == 0) 9 else it.dia }, { it.nombre })) + listOf(prosp)
+        val deHoy = rutas.firstOrNull { it.dia == hoy && it.id != Almacen.PROSPECTOS }
+        if (deHoy != null) {
+            val hechas = deHoy.visitadas + deHoy.noVisitadas
+            val total = deHoy.paradas.size
+            b.hoy.text = "Hoy: ruta ${deHoy.nombre}"
+            b.hoyDetalle.text = when {
+                total == 0 -> "Sin clientes todavía · toca para agregar"
+                hechas == 0 -> "$total clientes por visitar · toca para empezar"
+                deHoy.pendientes == 0 -> "¡Terminada! ✓ ${deHoy.visitadas}  ✕ ${deHoy.noVisitadas}"
+                else -> "✓ ${deHoy.visitadas}  ✕ ${deHoy.noVisitadas}  ·  faltan ${deHoy.pendientes}"
+            }
+            b.anilloHoy.max = maxOf(1, total)
+            b.anilloHoy.setProgressCompat(hechas, true)
+            b.porcentajeHoy.text = if (total > 0) "${hechas * 100 / total}%" else "–"
+            b.tarjetaHoy.setOnClickListener { abrir(deHoy) }
+        } else {
+            b.hoy.text = "Hoy es ${Ruta.DIAS[hoy].lowercase(Locale("es", "MX"))}"
+            b.hoyDetalle.text = "No tienes ruta para hoy · toca «Nueva ruta»"
+            b.anilloHoy.setProgressCompat(0, false); b.porcentajeHoy.text = "–"
+            b.tarjetaHoy.setOnClickListener { dialogoRuta(null) }
+        }
         b.vacio.visibility = if (rutas.size <= 1) View.VISIBLE else View.GONE
         b.lista.adapter = Adaptador(rutas, hoy)
+        if (primeraVez) { primeraVez = false; b.lista.scheduleLayoutAnimation() }
     }
+
+    private fun abrir(r: Ruta) = startActivity(Intent(this, RutaActivity::class.java).putExtra("id", r.id))
 
     private inner class Adaptador(val rutas: List<Ruta>, val hoy: Int) : RecyclerView.Adapter<Adaptador.VH>() {
         inner class VH(val v: ItemRutaBinding) : RecyclerView.ViewHolder(v.root)
@@ -144,8 +181,11 @@ class MainActivity : AppCompatActivity() {
             h.v.root.setOnClickListener {
                 startActivity(Intent(this@MainActivity, RutaActivity::class.java).putExtra("id", r.id))
             }
+            h.v.ultima.visibility = View.GONE
             if (r.id == Almacen.PROSPECTOS) {
-                h.v.nombre.text = "★ Prospectos por convencer"
+                h.v.insignia.text = "★"
+                h.v.insignia.setBackgroundResource(R.drawable.cuadro); h.v.insignia.background.mutate().setTint(android.graphics.Color.parseColor("#AF52DE"))
+                h.v.nombre.text = "Prospectos por convencer"
                 h.v.detalle.text = if (r.paradas.isEmpty()) "Tiendas que aún no son clientes. Agrégalas desde el mapa con +"
                     else "${r.paradas.size} tiendas · ${r.paradas.sumOf { it.visitas }} visitas de seguimiento"
                 h.v.avance.visibility = View.GONE
@@ -153,10 +193,16 @@ class MainActivity : AppCompatActivity() {
                 return
             }
             h.v.avance.visibility = View.VISIBLE
-            h.v.nombre.text = (if (r.dia == hoy) "⭐ " else "") + r.nombre + if (r.dia > 0) " / ${Ruta.DIAS[r.dia]}" else ""
-            h.v.detalle.text = "${r.paradas.size} clientes · ✓ ${r.visitadas} · ✕ ${r.noVisitadas} · faltan ${r.pendientes}"
+            h.v.insignia.text = if (r.dia > 0) Ruta.DIAS[r.dia].take(3).uppercase(Locale("es", "MX")) else r.nombre.take(3)
+            h.v.insignia.setBackgroundResource(if (r.dia == hoy) R.drawable.fondo_degradado else R.drawable.cuadro)
+            h.v.nombre.text = r.nombre + if (r.dia > 0) " · ${Ruta.DIAS[r.dia]}" else ""
+            h.v.detalle.text = (if (r.dia == hoy) "HOY · " else "") + "${r.paradas.size} clientes · ✓ ${r.visitadas} · ✕ ${r.noVisitadas} · faltan ${r.pendientes}"
             h.v.avance.max = maxOf(1, r.paradas.size)
-            h.v.avance.progress = r.visitadas + r.noVisitadas
+            h.v.avance.setProgressCompat(r.visitadas + r.noVisitadas, true)
+            r.recorridos.lastOrNull()?.let { u ->
+                h.v.ultima.visibility = View.VISIBLE
+                h.v.ultima.text = "Última vez ${Visitas.fecha(u.fecha)}: ✓ ${u.visitados}  ✕ ${u.noVisitados} de ${u.total}"
+            }
             h.v.root.setOnLongClickListener { dialogoRuta(r); true }
         }
     }
@@ -168,7 +214,7 @@ class MainActivity : AppCompatActivity() {
         dia.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, Ruta.DIAS)
         nombre.setText(r?.nombre ?: "")
         dia.setSelection(r?.dia ?: diaHoy())
-        val d = AlertDialog.Builder(this)
+        val d = MaterialAlertDialogBuilder(this)
             .setTitle(if (r == null) "Nueva ruta" else "Editar ruta")
             .setView(v)
             .setPositiveButton("Guardar") { _, _ ->
@@ -179,7 +225,7 @@ class MainActivity : AppCompatActivity() {
             }
             .setNegativeButton("Cancelar", null)
         if (r != null) d.setNeutralButton("Eliminar") { _, _ ->
-            AlertDialog.Builder(this).setMessage("¿Eliminar la ruta ${r.nombre} con sus ${r.paradas.size} clientes?")
+            MaterialAlertDialogBuilder(this).setMessage("¿Eliminar la ruta ${r.nombre} con sus ${r.paradas.size} clientes?")
                 .setPositiveButton("Eliminar") { _, _ -> Almacen.rutas(this).remove(r); Almacen.guardar(this); refrescar() }
                 .setNegativeButton("Cancelar", null).show()
         }
@@ -200,7 +246,7 @@ class MainActivity : AppCompatActivity() {
             val m = (20 * resources.displayMetrics.density).toInt()
             setPadding(m, m / 2, m, 0); addView(campo)
         }
-        AlertDialog.Builder(this).setTitle("Importar de Google Maps")
+        MaterialAlertDialogBuilder(this).setTitle("Importar de Google Maps")
             .setMessage("Pega el link de la lista guardada (en Google Maps: Guardado → la lista → Compartir → Copiar link). " +
                 "Los puntos quedan exactamente donde están en Google Maps.")
             .setView(marco)
@@ -218,7 +264,7 @@ class MainActivity : AppCompatActivity() {
             val res = withContext(Dispatchers.IO) { runCatching { GoogleMapsImport.importar(link) } }
             res.onSuccess { guardarImportada(it) }
                 .onFailure {
-                    AlertDialog.Builder(this@MainActivity).setTitle("No se pudo importar")
+                    MaterialAlertDialogBuilder(this@MainActivity).setTitle("No se pudo importar")
                         .setMessage((it.message ?: "Sin conexión") + "\n\nRevisa tu internet y que el link sea de una lista compartida.")
                         .setPositiveButton("Aceptar", null).show()
                 }
@@ -232,7 +278,7 @@ class MainActivity : AppCompatActivity() {
         dia.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, Ruta.DIAS)
         nombre.setText(r.nombre)
         dia.setSelection(Ruta.DIAS.indexOfFirst { d -> r.nombre.contains(d, ignoreCase = true) && d != "Sin día" }.takeIf { it > 0 } ?: 0)
-        AlertDialog.Builder(this).setTitle("${r.paradas.size} lugares encontrados")
+        MaterialAlertDialogBuilder(this).setTitle("${r.paradas.size} lugares encontrados")
             .setView(v)
             .setPositiveButton("Guardar ruta") { _, _ ->
                 val nueva = Ruta(nombre = nombre.text.toString().trim().ifBlank { r.nombre }, dia = dia.selectedItemPosition,
@@ -251,7 +297,7 @@ class MainActivity : AppCompatActivity() {
                 try { Updater.check() } catch (e: Exception) { Updater.Result(false, 0, e.message ?: "Sin conexión") }
             }
             if (r.hayNueva) {
-                AlertDialog.Builder(this@MainActivity)
+                MaterialAlertDialogBuilder(this@MainActivity)
                     .setTitle("Nueva versión")
                     .setMessage("Hay una versión nueva (v${r.versionRemota}). ¿Descargar e instalar? Tus rutas no se borran.")
                     .setPositiveButton("Actualizar") { _, _ -> descargarEInstalar() }
@@ -273,7 +319,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun instalar(file: File) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
-            AlertDialog.Builder(this)
+            MaterialAlertDialogBuilder(this)
                 .setTitle("Permiso para actualizar")
                 .setMessage("Activa \"Permitir de esta fuente\" para Mis Rutas y vuelve a tocar Buscar actualización.")
                 .setPositiveButton("Abrir ajustes") { _, _ ->

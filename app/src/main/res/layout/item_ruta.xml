@@ -2,21 +2,36 @@
 <com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent" android:layout_height="wrap_content"
-    android:layout_marginHorizontal="12dp" android:layout_marginVertical="6dp"
-    app:cardBackgroundColor="#262A31" app:cardCornerRadius="12dp" app:strokeWidth="0dp">
+    android:layout_marginHorizontal="16dp" android:layout_marginVertical="6dp"
+    android:stateListAnimator="@animator/presion_suave"
+    app:cardBackgroundColor="@color/superficie" app:cardCornerRadius="22dp" app:cardElevation="0dp"
+    app:strokeColor="@color/linea" app:strokeWidth="0.5dp">
 
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:orientation="vertical" android:padding="16dp">
-        <TextView android:id="@+id/nombre"
-            android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:textColor="#FFFFFF" android:textSize="18sp" android:textStyle="bold" />
-        <TextView android:id="@+id/detalle"
-            android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_marginTop="4dp" android:textColor="#B0B6BE" android:textSize="14sp" />
-        <com.google.android.material.progressindicator.LinearProgressIndicator
-            android:id="@+id/avance"
-            android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_marginTop="10dp" app:indicatorColor="#43A047" app:trackColor="#3A3F47"
-            app:trackCornerRadius="4dp" />
+        android:gravity="center_vertical" android:orientation="horizontal" android:padding="16dp">
+
+        <TextView android:id="@+id/insignia"
+            android:layout_width="52dp" android:layout_height="52dp"
+            android:background="@drawable/fondo_degradado" android:gravity="center"
+            android:textColor="#FFFFFF" android:textSize="15sp" android:textStyle="bold" />
+
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_marginStart="14dp" android:layout_weight="1" android:orientation="vertical">
+            <TextView android:id="@+id/nombre"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:textColor="@color/texto" android:textSize="17sp" android:textStyle="bold" />
+            <TextView android:id="@+id/detalle"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="2dp" android:textColor="@color/texto2" android:textSize="13sp" />
+            <com.google.android.material.progressindicator.LinearProgressIndicator
+                android:id="@+id/avance"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="10dp" app:indicatorColor="@color/verde" app:trackColor="#EEEEF3"
+                app:trackThickness="6dp" app:trackCornerRadius="3dp" />
+            <TextView android:id="@+id/ultima"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="6dp" android:textColor="@color/texto2" android:textSize="12sp"
+                android:visibility="gone" />
+        </LinearLayout>
     </LinearLayout>
 </com.google.android.material.card.MaterialCardView>

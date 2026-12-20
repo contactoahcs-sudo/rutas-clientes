@@ -2,7 +2,8 @@ name: Build APK
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [ main, master, 'claude/**' ]
+  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -48,6 +49,7 @@ jobs:
           if-no-files-found: error
 
       - name: Publish GitHub Release (para auto-actualización)
+        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -57,7 +59,18 @@ jobs:
             --title "Mis Rutas $VER" \
             --notes "Build automático de Mis Rutas $VER ."
 
+      - name: Publish test APK (prerelease "prueba", no auto-update)
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/claude/')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release delete prueba --yes --cleanup-tag 2>/dev/null || true
+          gh release create prueba MisRutas.apk --prerelease --target "$GITHUB_SHA" \
+            --title "Mis Rutas (versión de prueba)" \
+            --notes "Versión de prueba de la rama ${GITHUB_REF_NAME}. No llega por auto-actualización."
+
       - name: Publish APK to 'apk' branch
+        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
         run: |
           cp MisRutas.apk /tmp/MisRutas.apk
           cd "$RUNNER_TEMP"

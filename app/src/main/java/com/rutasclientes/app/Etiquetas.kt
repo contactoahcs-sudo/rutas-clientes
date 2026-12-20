@@ -1,5 +1,6 @@
 package com.rutasclientes.app
 
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
@@ -113,7 +114,7 @@ object Etiquetas {
             })
         }
         llenar()
-        val dlg = AlertDialog.Builder(ctx).setTitle("🏷 Etiquetas de ${p.nombre}")
+        val dlg = MaterialAlertDialogBuilder(ctx).setTitle("🏷 Etiquetas de ${p.nombre}")
             .setView(android.widget.ScrollView(ctx).apply { addView(lista) })
             .setPositiveButton("Guardar") { _, _ ->
                 p.etiquetas.clear(); p.etiquetas.addAll(todas.filter { it.id in elegidas }.map { it.id }); alTerminar()
@@ -158,12 +159,12 @@ object Etiquetas {
             }
         }
         fun marcar() = puntos.forEachIndexed { i, v ->
-            (v.background as GradientDrawable).setStroke(if (COLORES[i] == color) (3 * d).toInt() else 0, Color.WHITE)
+            (v.background as GradientDrawable).setStroke(if (COLORES[i] == color) (3 * d).toInt() else 0, Color.parseColor("#1C1C1E"))
         }
         puntos.forEachIndexed { i, v -> v.setOnClickListener { color = COLORES[i]; marcar(); actualizarVista() }; paleta.addView(v) }
         marcar(); actualizarVista()
         caja.addView(texto); caja.addView(paleta); caja.addView(vista)
-        val b = AlertDialog.Builder(ctx).setTitle(if (e == null) "Nueva etiqueta" else "Editar etiqueta").setView(caja)
+        val b = MaterialAlertDialogBuilder(ctx).setTitle(if (e == null) "Nueva etiqueta" else "Editar etiqueta").setView(caja)
             .setPositiveButton("Guardar") { _, _ ->
                 val t = texto.text.toString().trim()
                 if (t.isBlank()) { alTerminar(null); return@setPositiveButton }
@@ -173,7 +174,7 @@ object Etiquetas {
             }
             .setNegativeButton("Cancelar", null)
         if (e != null) b.setNeutralButton("Borrar") { _, _ ->
-            AlertDialog.Builder(ctx).setMessage("¿Borrar la etiqueta \"${e.texto}\"? Se quita de todos los clientes.")
+            MaterialAlertDialogBuilder(ctx).setMessage("¿Borrar la etiqueta \"${e.texto}\"? Se quita de todos los clientes.")
                 .setPositiveButton("Borrar") { _, _ ->
                     todas(ctx).remove(e); guardar(ctx)
                     Almacen.rutas(ctx).forEach { r -> r.paradas.forEach { it.etiquetas.remove(e.id) } }
@@ -187,7 +188,7 @@ object Etiquetas {
     fun administrar(ctx: Context) {
         val todas = todas(ctx)
         val nombres = (todas.map { "● ${it.texto}" } + "+ Nueva etiqueta").toTypedArray()
-        AlertDialog.Builder(ctx).setTitle("🏷 Mis etiquetas")
+        MaterialAlertDialogBuilder(ctx).setTitle("🏷 Mis etiquetas")
             .setItems(nombres) { _, w ->
                 if (w == todas.size) editar(ctx, null) { administrar(ctx) } else editar(ctx, todas[w]) { administrar(ctx) }
             }.setNegativeButton("Cerrar", null).show()
