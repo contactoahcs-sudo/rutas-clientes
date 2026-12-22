@@ -106,6 +106,8 @@ class RutaActivity : AppCompatActivity() {
             b.cerrarRuta.visibility = View.GONE
         }
         b.cerrarRuta.setOnClickListener { it.vibrar(); cerrarRuta() }
+        b.diasAnteriores.setOnClickListener { abrirDias() }
+        if (r.id == Almacen.PROSPECTOS) b.diasAnteriores.visibility = View.GONE
         titulo()
         // Semana nueva: si las marcas son de otro día, se guardan en el historial y la ruta queda en blanco.
         val reinicio = Almacen.reiniciarSiOtroDia(this, ruta)
@@ -473,8 +475,12 @@ class RutaActivity : AppCompatActivity() {
         celebrar(true, grande = true)
         pintar(); b.lista.scheduleLayoutAnimation(); b.lista.scrollToPosition(0)
         Snackbar.make(b.root, "🏁 Ruta cerrada · reporte guardado (✓ ${r.visitados}  ✕ ${r.noVisitados})", Snackbar.LENGTH_LONG)
-            .setAction("Ver reporte") { verReporte(r) }.show()
+            .setAction("Ver el día") { abrirDias(r.fecha) }.show()
     }
+
+    /** Días anteriores: ver la ruta como quedó ese día (solo ver o editar). */
+    private fun abrirDias(dia: Long = 0L) =
+        startActivity(Intent(this, DiaActivity::class.java).putExtra("id", ruta.id).putExtra("dia", dia))
 
     /** Muestra un reporte con opción de mandarlo por WhatsApp. */
     private fun verReporte(r: Recorrido, alCerrar: Boolean = false) {
@@ -907,7 +913,7 @@ class RutaActivity : AppCompatActivity() {
                 .setMessage("Se quitan las marcas ✓ y ✕ SIN guardar reporte. Los clientes, sus números y su historial se quedan.\n\nPara guardar el reporte de hoy usa el botón «Cerrar ruta».")
                 .setPositiveButton("Reiniciar") { _, _ -> Almacen.reiniciar(this, ruta); pintar(); b.lista.scheduleLayoutAnimation() }
                 .setNegativeButton("Cancelar", null).show()
-            R.id.historialRuta -> historialRuta()
+            R.id.historialRuta -> abrirDias()
             R.id.compartir -> compartir()
             R.id.filtrar -> {
                 val es = Etiquetas.todas(this)

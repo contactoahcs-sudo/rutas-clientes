@@ -211,6 +211,70 @@ object Almacen {
     private val fmtDia = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US)
     fun mismoDia(a: Long, b: Long) = fmtDia.format(java.util.Date(a)) == fmtDia.format(java.util.Date(b))
 
+    // ---------- Días anteriores (se arman con el registro de visitas de cada cliente) ----------
+    /** Inicio del día (00:00) de una fecha. */
+    fun inicioDia(t: Long): Long = java.util.Calendar.getInstance().apply {
+        timeInMillis = t; set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0)
+        set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
+    }.timeInMillis
+
+    /** 1 = lunes … 7 = domingo */
+    fun diaSemana(t: Long): Int = ((java.util.Calendar.getInstance().apply { timeInMillis = t }.get(java.util.Calendar.DAY_OF_WEEK) + 5) % 7) + 1
+
+    /** Días en que hubo actividad en esta ruta (más reciente primero). Hoy solo aparece si ya se cerró la ruta. */
+    fun diasConActividad(r: Ruta): List<Long> {
+        val conteo = HashMap<Long, Int>()
+        r.paradas.forEach { p -> p.historial.forEach { v -> val d = inicioDia(v.fecha); conteo[d] = (conteo[d] ?: 0) + 1 } }
+        r.recorridos.forEach { conteo.putIfAbsent(inicioDia(it.fecha), 0) }
+        val hoy = inicioDia(System.currentTimeMillis())
+        val abiertaHoy = r.paradas.any { it.estado != Estado.PENDIENTE && mismoDia(it.marcadaEn, hoy) }
+        return conteo.filter { (d, n) ->
+            if (d == hoy && abiertaHoy) false
+            else r.recorridos.any { mismoDia(it.fecha, d) } || r.dia == 0 || diaSemana(d) == r.dia || n >= 3
+        }.keys.sortedDescending()
+    }
+
+    /** Lo que pasó con este cliente ese día (la última marca del día), o null si faltó. */
+    fun visitaDelDia(p: Parada, dia: Long): Visita? = p.historial.lastOrNull { mismoDia(it.fecha, dia) }
+
+    /** Reporte de un día armado con el registro de visitas (sirve también para días ya cerrados). */
+    fun reporteHistorial(r: Ruta, dia: Long): Recorrido {
+        val filas = r.paradas.mapIndexed { i, p ->
+            val v = visitaDelDia(p, dia)
+            val res = when {
+                v == null -> "SIN_MARCAR"
+                v.resultado == "NO_VISITADA" -> "NO_VISITADA"
+                v.compro == "SI" -> "COMPRO"
+                v.compro == "NO" -> "SIN_COMPRA"
+                else -> "VISITADO"
+            }
+            FilaReporte(i + 1, p.nombre, res, v?.motivo ?: "", v?.cambios ?: "", v?.detalle ?: "",
+                v?.comentario?.takeIf { res != "NO_VISITADA" || it != v.motivo } ?: "")
+        }
+        val guardado = r.recorridos.lastOrNull { mismoDia(it.fecha, dia) }
+        return Recorrido(guardado?.fecha ?: (dia + 12 * 3600_000L), r.paradas.size,
+            filas.count { it.resultado in listOf("COMPRO", "SIN_COMPRA", "VISITADO") },
+            filas.count { it.resultado == "NO_VISITADA" }, filas)
+    }
+
+    /**
+     * Corrige lo que pasó con un cliente un día anterior. [v] null = quitar la marca (faltó).
+     * Si ese día ya tenía reporte guardado, se vuelve a armar.
+     */
+    fun editarDia(ctx: Context, r: Ruta, p: Parada, dia: Long, v: Visita?) {
+        val previa = visitaDelDia(p, dia)
+        p.historial.removeAll { mismoDia(it.fecha, dia) }
+        if (v != null) {
+            // misma hora que tenía; si no tenía, la hora actual pero en ese día
+            val hora = previa?.fecha ?: (dia + (System.currentTimeMillis() - inicioDia(System.currentTimeMillis())))
+            p.historial.add(v.copy(fecha = hora))
+            p.historial.sortBy { it.fecha }
+        }
+        val i = r.recorridos.indexOfFirst { mismoDia(it.fecha, dia) }
+        if (i >= 0) r.recorridos[i] = reporteHistorial(r, dia)
+        guardar(ctx)
+    }
+
     /** Reporte del día [fecha]: qué pasó con cada cliente según su marca y la visita registrada ese día. */
     fun reporteDe(r: Ruta, fecha: Long): Recorrido {
         val filas = r.paradas.mapIndexed { i, p ->
