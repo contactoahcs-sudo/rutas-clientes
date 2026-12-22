@@ -113,7 +113,7 @@ class RutaActivity : AppCompatActivity() {
         val reinicio = Almacen.reiniciarSiOtroDia(this, ruta)
         if (reinicio != null) b.root.postDelayed({
             Snackbar.make(b.root, "↺ Visitas reiniciadas para hoy · La vez pasada (${Visitas.fecha(reinicio.fecha)}): ✓ ${reinicio.visitados}  ✕ ${reinicio.noVisitados}", Snackbar.LENGTH_LONG)
-                .setAction("Ver reportes") { historialRuta() }.show()
+                .setAction("Ver ese día") { abrirDias(reinicio.fecha) }.show()
         }, 600)
 
         b.lista.layoutManager = LinearLayoutManager(this)
