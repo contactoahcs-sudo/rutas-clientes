@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@color/fondo" android:orientation="vertical">
+
+    <com.google.android.material.appbar.MaterialToolbar
+        android:id="@+id/toolbar"
+        android:layout_width="match_parent" android:layout_height="?attr/actionBarSize"
+        android:background="@color/superficie"
+        app:navigationIcon="@drawable/ic_atras" app:subtitleTextColor="@color/texto2"
+        app:titleTextAppearance="@style/TextAppearance.Material3.TitleMedium" app:titleTextColor="@color/texto">
+        <!-- Solo ver ↔ Editar ese día -->
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/modo"
+            android:layout_width="wrap_content" android:layout_height="44dp" android:layout_gravity="end"
+            android:layout_marginEnd="4dp" android:insetTop="0dp" android:insetBottom="0dp"
+            android:paddingHorizontal="14dp" android:text="Editar" android:textSize="13sp" android:textStyle="bold"
+            android:stateListAnimator="@animator/presion"
+            app:backgroundTint="@color/azul" app:cornerRadius="22dp" app:icon="@drawable/ic_editar"
+            app:iconPadding="4dp" app:iconSize="18dp" />
+    </com.google.android.material.appbar.MaterialToolbar>
+
+    <!-- Fechas con actividad: tocar una para "regresar" a ese día -->
+    <HorizontalScrollView android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:background="@color/superficie" android:scrollbars="none">
+        <com.google.android.material.chip.ChipGroup
+            android:id="@+id/fechas"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:paddingHorizontal="12dp" android:paddingBottom="6dp"
+            app:singleLine="true" app:singleSelection="true" app:selectionRequired="true" />
+    </HorizontalScrollView>
+
+    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="0.8">
+        <androidx.fragment.app.FragmentContainerView
+            android:id="@+id/mapa"
+            android:name="com.google.android.gms.maps.SupportMapFragment"
+            android:layout_width="match_parent" android:layout_height="match_parent" />
+        <TextView android:id="@+id/aviso"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_gravity="top|center_horizontal" android:layout_margin="10dp"
+            android:background="@drawable/fondo_vidrio" android:elevation="6dp"
+            android:paddingHorizontal="14dp" android:paddingVertical="8dp"
+            android:textColor="@color/texto" android:textSize="13sp" android:textStyle="bold" />
+    </FrameLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1.3"
+        android:layout_marginTop="-24dp" android:background="@drawable/fondo_hoja"
+        android:elevation="10dp" android:orientation="vertical">
+        <View android:layout_width="38dp" android:layout_height="5dp"
+            android:layout_gravity="center_horizontal" android:layout_marginTop="8dp"
+            android:background="@drawable/asa" />
+        <TextView android:id="@+id/resumen"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:paddingHorizontal="18dp" android:paddingTop="8dp"
+            android:textColor="@color/texto" android:textSize="13sp" />
+        <com.google.android.material.button.MaterialButtonToggleGroup
+            android:id="@+id/filtro"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginHorizontal="12dp" android:layout_marginTop="6dp"
+            app:checkedButton="@+id/fRuta" app:selectionRequired="true" app:singleSelection="true">
+            <com.google.android.material.button.MaterialButton android:id="@+id/fRuta"
+                style="@style/Widget.Material3.Button.OutlinedButton"
+                android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                android:text="Ruta" android:textSize="12sp" />
+            <com.google.android.material.button.MaterialButton android:id="@+id/fOrden"
+                style="@style/Widget.Material3.Button.OutlinedButton"
+                android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1.2"
+                android:text="Orden visitado" android:textSize="12sp" />
+            <com.google.android.material.button.MaterialButton android:id="@+id/fFaltaron"
+                style="@style/Widget.Material3.Button.OutlinedButton"
+                android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                android:text="Faltaron" android:textSize="12sp" />
+        </com.google.android.material.button.MaterialButtonToggleGroup>
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/lista"
+            android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+            android:clipToPadding="false" android:paddingTop="4dp" android:paddingBottom="8dp"
+            android:layoutAnimation="@anim/lista_entra" />
+    </LinearLayout>
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:background="@drawable/fondo_barra" android:elevation="12dp" android:gravity="center_vertical"
+        android:orientation="horizontal" android:paddingHorizontal="12dp" android:paddingVertical="8dp">
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/reporte"
+            style="@style/BotonRapido"
+            android:layout_width="0dp" android:layout_weight="1"
+            android:text="Reporte" app:icon="@drawable/ic_bandera" />
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/compartirFaltantes"
+            android:layout_width="0dp" android:layout_height="52dp" android:layout_weight="1.4"
+            android:layout_marginStart="8dp" android:text="Mandar faltantes" android:textStyle="bold"
+            android:stateListAnimator="@animator/presion"
+            app:backgroundTint="@color/texto" app:cornerRadius="16dp" />
+    </LinearLayout>
+</LinearLayout>

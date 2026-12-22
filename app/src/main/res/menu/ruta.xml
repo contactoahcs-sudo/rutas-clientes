@@ -1,5 +1,5 @@
 <menu xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:id="@+id/historialRuta" android:title="📊 Reportes de días anteriores" />
+    <item android:id="@+id/historialRuta" android:title="📅 Días anteriores (ver / editar)" />
     <item android:id="@+id/nuevoDia" android:title="↺ Limpiar marcas sin guardar" />
     <item android:id="@+id/filtrar" android:title="🏷 Resaltar por etiqueta" />
     <item android:id="@+id/compartir" android:title="Compartir ruta (WhatsApp…) con otro Mis Rutas" />

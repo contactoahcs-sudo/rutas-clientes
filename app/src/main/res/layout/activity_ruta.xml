@@ -104,9 +104,21 @@
 
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
             android:orientation="vertical" android:paddingHorizontal="18dp" android:paddingTop="10dp" android:paddingBottom="6dp">
-            <TextView android:id="@+id/conteo"
-                android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:textColor="@color/texto" android:textSize="13sp" />
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:gravity="center_vertical" android:orientation="horizontal">
+                <TextView android:id="@+id/conteo"
+                    android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                    android:textColor="@color/texto" android:textSize="13sp" />
+                <!-- Ver días anteriores de esta ruta (quién se visitó, en qué orden, quién faltó) -->
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/diasAnteriores"
+                    style="@style/Widget.Material3.Button.TonalButton"
+                    android:layout_width="wrap_content" android:layout_height="38dp" android:layout_marginStart="8dp"
+                    android:insetTop="0dp" android:insetBottom="0dp" android:minWidth="0dp"
+                    android:paddingHorizontal="12dp" android:text="Días anteriores" android:textSize="12sp"
+                    android:stateListAnimator="@animator/presion"
+                    app:cornerRadius="19dp" app:icon="@drawable/ic_calendario" app:iconSize="16dp" app:iconPadding="4dp" />
+            </LinearLayout>
             <com.google.android.material.progressindicator.LinearProgressIndicator
                 android:id="@+id/avance"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
